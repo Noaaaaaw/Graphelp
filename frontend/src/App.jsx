@@ -8,8 +8,11 @@ import ForgotPasswordPage from "./Auth/ForgotPasswordPage";
 import VerifyOtpForgotPage from "./Auth/VerifyOtpForgotPage";
 import ResetPasswordPage from "./Auth/ResetPasswordPage";
 import AnalyzePage from "./pages/analyzepage";
-import StudentPage from "./pages/StudentPage";
-import HistoryPage from "./pages/HistoryPage";
+import ClassListPage from "./pages/ClassListPage";
+import ClassDetailPage from "./pages/ClassDetailPage";
+import StudentProgressPage from "./pages/StudentProgressPage";
+import ParentChildrenPage from "./pages/ParentChildrenPage";
+import ParentChildProgressPage from "./pages/ParentChildProgressPage";
 import ResultsPage from "./pages/resultspage";
 import { ToastProvider } from "./components/Toast";
 
@@ -18,9 +21,10 @@ import "./style/component.css";
 import "./style/styles.css";
 
 function App() {
+    const routerBase = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "") || "/";
     return (
         <ToastProvider>
-            <BrowserRouter basename={import.meta.env.BASE_URL || "/graphelp"}>
+            <BrowserRouter basename={routerBase}>
                 <Routes>
                     {/* Halaman dengan Header, Navbar, Footer */}
                     <Route
@@ -51,19 +55,46 @@ function App() {
                     />
 
                     <Route
-                        path="/history"
+                        path="/student"
                         element={
                             <Layout>
-                                <HistoryPage />
+                                <ClassListPage />
                             </Layout>
                         }
                     />
 
                     <Route
-                        path="/student"
+                        path="/student/:classId"
                         element={
                             <Layout>
-                                <StudentPage />
+                                <ClassDetailPage />
+                            </Layout>
+                        }
+                    />
+
+                    <Route
+                        path="/student/:classId/siswa/:studentId"
+                        element={
+                            <Layout>
+                                <StudentProgressPage />
+                            </Layout>
+                        }
+                    />
+
+                    <Route
+                        path="/my-children"
+                        element={
+                            <Layout>
+                                <ParentChildrenPage />
+                            </Layout>
+                        }
+                    />
+
+                    <Route
+                        path="/my-children/:studentId"
+                        element={
+                            <Layout>
+                                <ParentChildProgressPage />
                             </Layout>
                         }
                     />

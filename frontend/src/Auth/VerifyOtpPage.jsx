@@ -132,7 +132,7 @@ function VerifyOtpPage() {
         setIsLoading(true);
 
         try {
-            const response = await fetch(getApiUrl(`/register-with-otp?otp=${otp}`), {
+            const response = await fetch(getApiUrl(`/register-with-otp?otp=${encodeURIComponent(otp)}`), {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
