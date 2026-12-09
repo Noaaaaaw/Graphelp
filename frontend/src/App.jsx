@@ -13,7 +13,6 @@ import ClassDetailPage from "./pages/ClassDetailPage";
 import StudentProgressPage from "./pages/StudentProgressPage";
 import ParentChildrenPage from "./pages/ParentChildrenPage";
 import ParentChildProgressPage from "./pages/ParentChildProgressPage";
-import HistoryPage from "./pages/HistoryPage";
 import ResultsPage from "./pages/resultspage";
 import { ToastProvider } from "./components/Toast";
 
@@ -22,9 +21,10 @@ import "./style/component.css";
 import "./style/styles.css";
 
 function App() {
+    const routerBase = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "") || "/";
     return (
         <ToastProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={routerBase}>
                 <Routes>
                     {/* Halaman dengan Header, Navbar, Footer */}
                     <Route
@@ -50,15 +50,6 @@ function App() {
                         element={
                             <Layout>
                                 <ResultsPage />
-                            </Layout>
-                        }
-                    />
-
-                    <Route
-                        path="/history"
-                        element={
-                            <Layout>
-                                <HistoryPage />
                             </Layout>
                         }
                     />

@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation, Trans } from "react-i18next";
 import { useToast } from "../components/Toast";
 import { authFetch, extractErrorMessage } from "../config/api";
 import { SpaceHero } from "./ClassListPage";
 import AssessmentResult from "../components/AssessmentResult";
+import HandwritingCanvas from "../components/HandwritingCanvas";
 
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
@@ -193,6 +194,9 @@ export default function ClassDetailPage() {
 
     // State Modal Mulai Asesmen
     const [assessStudent, setAssessStudent] = useState(null);
+    const [inputMode, setInputMode] = useState("upload");
+    const [hasDrawn, setHasDrawn] = useState(false);
+    const canvasRef = useRef(null);
     const [imageFile, setImageFile] = useState(null);
     const [previewUrl, setPreviewUrl] = useState("");
     const [teacherNotes, setTeacherNotes] = useState("");
@@ -390,6 +394,8 @@ export default function ClassDetailPage() {
     // === HANDLER MULAI ASESMEN ===
     const handleOpenAssessModal = (st) => {
         setAssessStudent(st);
+        setInputMode("upload");
+        setHasDrawn(false);
         setImageFile(null);
         setPreviewUrl("");
         setTeacherNotes("");
@@ -400,7 +406,10 @@ export default function ClassDetailPage() {
     const handleCloseAssessModal = () => {
         if (isAnalyzing) return;
         if (previewUrl) URL.revokeObjectURL(previewUrl);
+        canvasRef.current?.clear?.();
         setAssessStudent(null);
+        setInputMode("upload");
+        setHasDrawn(false);
         setImageFile(null);
         setPreviewUrl("");
         setTeacherNotes("");
@@ -440,14 +449,32 @@ export default function ClassDetailPage() {
     const handleProcessAssessment = async (e) => {
         e.preventDefault();
         if (!assessStudent) return;
-        if (!imageFile) {
+
+        let fileToUpload = imageFile;
+        if (inputMode === "draw") {
+            if (!hasDrawn) {
+                toast.error(t("classDetail.errNoDrawing"));
+                return;
+            }
+            try {
+                fileToUpload = await canvasRef.current?.exportAsFile(`tulis-langsung-${assessStudent.id}.png`);
+            } catch (err) {
+                console.error("Canvas export error:", err);
+                toast.error(t("classDetail.errNoDrawing"));
+                return;
+            }
+            if (!fileToUpload) {
+                toast.error(t("classDetail.errNoDrawing"));
+                return;
+            }
+        } else if (!fileToUpload) {
             toast.error(t("classDetail.errNoImage"));
             return;
         }
 
         setIsAnalyzing(true);
         const formData = new FormData();
-        formData.append("image", imageFile);
+        formData.append("image", fileToUpload);
         if (teacherNotes.trim()) {
             formData.append("teacher_notes", teacherNotes.trim());
         }
@@ -885,63 +912,93 @@ export default function ClassDetailPage() {
                                         </table>
                                     </div>
 
-                                    {/* Unggah foto */}
-                                    <label
-                                        className={`dropzone student-dropzone ${isDragging ? "dragging" : ""} ${previewUrl ? "has-preview" : ""}`}
-                                        onDragOver={(e) => {
-                                            e.preventDefault();
-                                            setIsDragging(true);
-                                        }}
-                                        onDragLeave={() => setIsDragging(false)}
-                                        onDrop={(e) => {
-                                            e.preventDefault();
-                                            setIsDragging(false);
-                                            const file = e.dataTransfer.files?.[0];
-                                            if (file) handleSelectImageFile(file);
-                                        }}
-                                    >
-                                        {previewUrl ? (
-                                            <span className="dropzone-preview-wrap">
-                                                <img
-                                                    src={previewUrl}
-                                                    alt={t("classDetail.previewAlt")}
-                                                    className="dropzone-preview-img"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    className="dropzone-preview-clear"
-                                                    onMouseDown={(e) => e.preventDefault()}
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        e.stopPropagation();
-                                                        handleClearImage();
-                                                    }}
-                                                    aria-label={t("student.cancelImage")}
-                                                    title={t("student.cancelImage")}
-                                                >
-                                                    <XIcon />
-                                                </button>
-                                            </span>
-                                        ) : (
-                                            <span className="dropzone-icon">
-                                                <CameraIcon />
-                                            </span>
-                                        )}
-                                        <p className="dropzone-text">
-                                            {imageFile ? (
-                                                <span className="dropzone-filename">{imageFile.name}</span>
-                                            ) : (
-                                                t("classDetail.dropHint")
-                                            )}
-                                        </p>
+                                    {/* Pilihan Metode Input: Unggah Gambar vs Tulis Langsung */}
+                                    <div className="gc-input-mode-tabs" role="tablist">
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={inputMode === "upload"}
+                                            className={`gc-input-mode-tab ${inputMode === "upload" ? "active" : ""}`}
+                                            onClick={() => setInputMode("upload")}
+                                        >
+                                            <span>📁</span>
+                                            <span>{t("classDetail.tabUpload")}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={inputMode === "draw"}
+                                            className={`gc-input-mode-tab ${inputMode === "draw" ? "active" : ""}`}
+                                            onClick={() => setInputMode("draw")}
+                                        >
+                                            <span>✍️</span>
+                                            <span>{t("classDetail.tabDraw")}</span>
+                                        </button>
+                                    </div>
 
-                                        <input
-                                            type="file"
-                                            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                                            onChange={(e) => handleSelectImageFile(e.target.files?.[0])}
-                                            className="dropzone-input"
+                                    {inputMode === "upload" ? (
+                                        <label
+                                            className={`dropzone student-dropzone ${isDragging ? "dragging" : ""} ${previewUrl ? "has-preview" : ""}`}
+                                            onDragOver={(e) => {
+                                                e.preventDefault();
+                                                setIsDragging(true);
+                                            }}
+                                            onDragLeave={() => setIsDragging(false)}
+                                            onDrop={(e) => {
+                                                e.preventDefault();
+                                                setIsDragging(false);
+                                                const file = e.dataTransfer.files?.[0];
+                                                if (file) handleSelectImageFile(file);
+                                            }}
+                                        >
+                                            {previewUrl ? (
+                                                <span className="dropzone-preview-wrap">
+                                                    <img
+                                                        src={previewUrl}
+                                                        alt={t("classDetail.previewAlt")}
+                                                        className="dropzone-preview-img"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        className="dropzone-preview-clear"
+                                                        onMouseDown={(e) => e.preventDefault()}
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            handleClearImage();
+                                                        }}
+                                                        aria-label={t("student.cancelImage")}
+                                                        title={t("student.cancelImage")}
+                                                    >
+                                                        <XIcon />
+                                                    </button>
+                                                </span>
+                                            ) : (
+                                                <span className="dropzone-icon">
+                                                    <CameraIcon />
+                                                </span>
+                                            )}
+                                            <p className="dropzone-text">
+                                                {imageFile ? (
+                                                    <span className="dropzone-filename">{imageFile.name}</span>
+                                                ) : (
+                                                    t("classDetail.dropHint")
+                                                )}
+                                            </p>
+
+                                            <input
+                                                type="file"
+                                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                                onChange={(e) => handleSelectImageFile(e.target.files?.[0])}
+                                                className="dropzone-input"
+                                            />
+                                        </label>
+                                    ) : (
+                                        <HandwritingCanvas
+                                            ref={canvasRef}
+                                            onChangeHasDrawn={setHasDrawn}
                                         />
-                                    </label>
+                                    )}
 
                                     {/* Catatan guru */}
                                     <div className="student-field">
@@ -968,7 +1025,7 @@ export default function ClassDetailPage() {
                                         </button>
                                         <button
                                             type="submit"
-                                            disabled={isAnalyzing || !imageFile}
+                                            disabled={isAnalyzing || (inputMode === "upload" ? !imageFile : !hasDrawn)}
                                             className="gc-primary-submit"
                                         >
                                             {isAnalyzing ? (

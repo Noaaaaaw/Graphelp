@@ -4,7 +4,14 @@ const API_BASE_URL =
         : (import.meta.env.PROD ? '/graphelp' : 'http://localhost:8000');
 
 export function getApiUrl(endpoint = '') {
+    if (!endpoint) return API_BASE_URL;
+    if (/^(https?:|blob:|data:)/i.test(endpoint)) {
+        return endpoint;
+    }
     const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+    if (API_BASE_URL && cleanEndpoint.startsWith(`${API_BASE_URL}/`)) {
+        return cleanEndpoint;
+    }
     return `${API_BASE_URL}${cleanEndpoint}`;
 }
 

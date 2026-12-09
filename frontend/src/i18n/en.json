@@ -495,7 +495,10 @@
     "notesPh": "Example: The child can hold the writing tool more steadily than last month...",
     "processAssess": "Process Assessment",
     "uploadAnother": "Upload Another Photo",
-    "doneClose": "Done & Close"
+    "doneClose": "Done & Close",
+    "tabUpload": "Upload Image",
+    "tabDraw": "Write Directly",
+    "errNoDrawing": "Please write or draw strokes on the canvas first."
   },
   "parentChildProgress": {
     "loginRequired": "Please log in first to view your child's progress report.",

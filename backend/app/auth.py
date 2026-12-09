@@ -14,15 +14,26 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
-from .database import get_db
-from .models import User
+from .database import get_db, load_project_env
+from .models import User, OTPToken
 from .schemas import UserRegister, OTPRequest, ResetPasswordRequest
-from .utils import otp_storage, generate_otp, send_otp_email
+from .utils import (
+    MAX_OTP_ATTEMPTS,
+    OTP_EXPIRE_MINUTES,
+    generate_otp,
+    hash_otp,
+    send_otp_email,
+    verify_otp_hash,
+)
+
+load_project_env()
 
 router = APIRouter()
 pwd_context = CryptContext(schemes=["pbkdf2_sha256", "bcrypt"], deprecated="auto")
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "graphelp_secret_key_default_fallback_2026")
+JWT_SECRET_KEY = (os.getenv("JWT_SECRET_KEY") or "").strip()
+if not JWT_SECRET_KEY:
+    raise RuntimeError("Konfigurasi JWT_SECRET_KEY wajib diisi di dalam file backend/.env!")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 
@@ -146,29 +157,120 @@ def require_role(required_role: str) -> Callable:
     return role_checker
 
 
+def _normalize_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _issue_otp_token(db: Session, email: str, purpose: str, email_subject_label: str) -> None:
+    clean_email = email.strip().lower()
+    now_utc = datetime.now(timezone.utc)
+
+    # Bersihkan OTP lama untuk email & tujuan yang sama serta OTP yang sudah lewat masa berlaku
+    db.query(OTPToken).filter(
+        (OTPToken.expires_at < now_utc)
+        | ((OTPToken.email == clean_email) & (OTPToken.purpose == purpose))
+    ).delete(synchronize_session=False)
+
+    otp_code = generate_otp()
+    token_row = OTPToken(
+        email=clean_email,
+        hashed_otp=hash_otp(clean_email, purpose, otp_code),
+        purpose=purpose,
+        attempts=0,
+        expires_at=now_utc + timedelta(minutes=OTP_EXPIRE_MINUTES),
+        created_at=now_utc,
+    )
+    db.add(token_row)
+
+    try:
+        send_otp_email(email.strip(), otp_code, email_subject_label)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Gagal mengirim email OTP: {exc}",
+        )
+
+    db.commit()
+
+
+def _verify_otp_or_400(db: Session, email: str, otp_input: str, purpose: str) -> OTPToken:
+    clean_email = email.strip().lower()
+    now_utc = datetime.now(timezone.utc)
+
+    record = (
+        db.query(OTPToken)
+        .filter(OTPToken.email == clean_email, OTPToken.purpose == purpose)
+        .order_by(OTPToken.id.desc())
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=400, detail="Kode OTP salah atau kadaluarsa!")
+
+    if now_utc > _normalize_utc(record.expires_at):
+        db.delete(record)
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail="Kode OTP sudah kadaluarsa! Silakan kirim ulang kode OTP baru.",
+        )
+
+    if (record.attempts or 0) >= MAX_OTP_ATTEMPTS:
+        db.delete(record)
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail="Batas percobaan OTP habis! Silakan kirim ulang kode OTP baru.",
+        )
+
+    if not verify_otp_hash(clean_email, purpose, otp_input or "", record.hashed_otp):
+        record.attempts = (record.attempts or 0) + 1
+        if record.attempts >= MAX_OTP_ATTEMPTS:
+            db.delete(record)
+            db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Kode OTP salah {MAX_OTP_ATTEMPTS} kali. Kode telah hangus, silakan kirim ulang OTP baru.",
+            )
+        remaining = MAX_OTP_ATTEMPTS - record.attempts
+        db.commit()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Kode OTP salah! Sisa percobaan: {remaining} kali.",
+        )
+
+    return record
+
+
 # 1. KIRIM OTP REGISTRASI
 @router.post("/send-otp-register")
 def send_otp_register(data: OTPRequest, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == data.email).first():
+    clean_email = data.email.strip().lower()
+    if db.query(User).filter(User.email.ilike(clean_email)).first():
         raise HTTPException(status_code=400, detail="Email sudah terdaftar!")
 
-    otp = generate_otp()
-    otp_storage[data.email] = {"code": otp, "type": "register"}
-    send_otp_email(data.email, otp, "Registrasi Akun")
+    _issue_otp_token(db, data.email, purpose="register", email_subject_label="Registrasi Akun")
     return {"message": "Kode OTP berhasil dikirim ke email!"}
 
 
 # 2. VERIFIKASI & DAFTAR
 @router.post("/register-with-otp")
 def register_with_otp(data: UserRegister, otp: str, db: Session = Depends(get_db)):
-    stored = otp_storage.get(data.email)
-    if not stored or stored["code"] != otp or stored["type"] != "register":
-        raise HTTPException(status_code=400, detail="Kode OTP salah atau kadaluarsa!")
+    token_record = _verify_otp_or_400(db, data.email, otp, purpose="register")
+
+    clean_username = data.username.strip()
+    clean_email = data.email.strip().lower()
+    if db.query(User).filter(User.username == clean_username).first():
+        raise HTTPException(status_code=400, detail="Username sudah digunakan!")
+    if db.query(User).filter(User.email.ilike(clean_email)).first():
+        raise HTTPException(status_code=400, detail="Email sudah terdaftar!")
 
     hashed_password = pwd_context.hash(data.password)
     new_user = User(
-        username=data.username,
-        email=data.email,
+        username=clean_username,
+        email=data.email.strip(),
         password=hashed_password,
         role=data.role,
         school_name=data.school_name if data.role == "guru" else None,
@@ -176,9 +278,9 @@ def register_with_otp(data: UserRegister, otp: str, db: Session = Depends(get_db
         bukti_path=data.bukti_path if data.role == "guru" else None
     )
     db.add(new_user)
+    db.delete(token_record)
     db.commit()
 
-    del otp_storage[data.email]
     return {"message": "Registrasi berhasil!"}
 
 
@@ -212,26 +314,29 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 # 4. KIRIM OTP LUPA PASSWORD
 @router.post("/forgot-password/send-otp")
 def send_otp_forgot(data: OTPRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == data.email).first()
+    clean_email = data.email.strip().lower()
+    user = db.query(User).filter(User.email.ilike(clean_email)).first()
     if not user:
         raise HTTPException(status_code=404, detail="Email tidak ditemukan!")
 
-    otp = generate_otp()
-    otp_storage[data.email] = {"code": otp, "type": "forgot"}
-    send_otp_email(data.email, otp, "Reset Password")
+    _issue_otp_token(db, user.email, purpose="forgot", email_subject_label="Reset Password")
     return {"message": "Kode OTP reset password berhasil dikirim!"}
 
 
 # 5. RESET PASSWORD
 @router.post("/forgot-password/reset")
 def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
-    stored = otp_storage.get(data.email)
-    if not stored or stored["code"] != data.otp or stored["type"] != "forgot":
-        raise HTTPException(status_code=400, detail="Kode OTP salah atau kadaluarsa!")
+    token_record = _verify_otp_or_400(db, data.email, data.otp, purpose="forgot")
 
-    user = db.query(User).filter(User.email == data.email).first()
+    clean_email = data.email.strip().lower()
+    user = db.query(User).filter(User.email.ilike(clean_email)).first()
+    if not user:
+        db.delete(token_record)
+        db.commit()
+        raise HTTPException(status_code=404, detail="Email tidak ditemukan!")
+
     user.password = pwd_context.hash(data.new_password)
+    db.delete(token_record)
     db.commit()
 
-    del otp_storage[data.email]
     return {"message": "Password berhasil diperbarui!"}

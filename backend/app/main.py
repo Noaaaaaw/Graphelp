@@ -2,6 +2,7 @@ import os
 import json
 import uuid
 import secrets
+from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date, timedelta, timezone
 from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException
@@ -12,10 +13,10 @@ from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from . import auth, models, schemas
-from .database import Base, engine, get_db, SessionLocal
+from .database import Base, engine, get_db, SessionLocal, load_project_env
 from .predict_motorik import predict_motorik_siswa
 
-app = FastAPI()
+load_project_env()
 
 INVITATION_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -124,16 +125,45 @@ def ensure_classroom_schema():
         db.close()
 
 
-@app.on_event("startup")
-def on_startup():
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     try:
         ensure_classroom_schema()
         print("Database tables verified/created successfully.")
     except Exception as e:
         print(f"Warning: Could not connect to database on startup: {e}")
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+DEFAULT_CORS_ORIGINS = [
+    "https://lab1.trisakti.ac.id",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
+
+def parse_cors_origins(raw_value: Optional[str]) -> List[str]:
+    if not raw_value:
+        return list(DEFAULT_CORS_ORIGINS)
+    cleaned = [
+        item.strip().rstrip("/")
+        for item in raw_value.split(",")
+        if item.strip() and item.strip() != "*"
+    ]
+    return cleaned or list(DEFAULT_CORS_ORIGINS)
+
+
+ALLOWED_CORS_ORIGINS = parse_cors_origins(os.getenv("CORS_ORIGINS"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -160,29 +190,37 @@ async def analyze_handwriting(
     ages: List[str] = Form(...),
     genders: List[str] = Form(...),
     handwriting_images: List[UploadFile] = File(...),
-    user_id: Optional[int] = Form(None),
+    current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(get_db),
 ):
-    session_record = None
-    if user_id:
-        session_record = models.AnalysisSession(
-            user_id=user_id,
-            school_name=school_name,
-            grade_class=grade_class,
-            total_students=len(handwriting_images),
-            created_at=datetime.now(timezone.utc)
+    if len(handwriting_images) != 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Harap unggah tepat 1 berkas foto lembar kerja pada setiap proses analisis.",
         )
-        db.add(session_record)
-        db.commit()
-        db.refresh(session_record)
+
+    validated_files = []
+    for i, image in enumerate(handwriting_images):
+        st_name = student_names[i] if i < len(student_names) else f"Siswa {i + 1}"
+        content = await image.read()
+        ext = validate_uploaded_image(image, content, f"siswa '{st_name}'")
+        validated_files.append((content, ext))
+
+    session_record = models.AnalysisSession(
+        user_id=current_user.id,
+        school_name=school_name,
+        grade_class=grade_class,
+        total_students=len(validated_files),
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(session_record)
+    db.flush()
 
     details = []
-    for i, image in enumerate(handwriting_images):
-        ext = os.path.splitext(image.filename)[1] or ".png"
+    for i, (content, ext) in enumerate(validated_files):
         filename = f"{uuid.uuid4().hex}{ext}"
         filepath = os.path.join(HANDWRITING_DIR, filename)
 
-        content = await image.read()
         with open(filepath, "wb") as f:
             f.write(content)
 
@@ -209,22 +247,21 @@ async def analyze_handwriting(
             {"type": "Ya", "name": "Sesuai Usia", "prob": confidence_val if is_sesuai else round(100.0 - confidence_val, 1)},
             {"type": "Tidak", "name": "Belum Sesuai", "prob": round(100.0 - confidence_val, 1) if is_sesuai else confidence_val}
         ]
-        if session_record:
-            student_res = models.StudentAnalysisResult(
-                session_id=session_record.id,
-                absence_number=absence_num,
-                student_name=st_name,
-                age=st_age,
-                gender=st_gender,
-                pred_type=pred_type_val,
-                type_name=type_name_val,
-                confidence=confidence_val,
-                top3=json.dumps(top3_data),
-                description=result.get("alasan_klinis", ""),
-                image_path=image_url,
-                created_at=datetime.now(timezone.utc)
-            )
-            db.add(student_res)
+        student_res = models.StudentAnalysisResult(
+            session_id=session_record.id,
+            absence_number=absence_num,
+            student_name=st_name,
+            age=st_age,
+            gender=st_gender,
+            pred_type=pred_type_val,
+            type_name=type_name_val,
+            confidence=confidence_val,
+            top3=json.dumps(top3_data),
+            description=result.get("alasan_klinis", ""),
+            image_path=image_url,
+            created_at=datetime.now(timezone.utc)
+        )
+        db.add(student_res)
 
         details.append({
             "absence_number": absence_num,
@@ -248,12 +285,11 @@ async def analyze_handwriting(
             "image_url": image_url
         })
 
-    if session_record:
-        db.commit()
+    db.commit()
 
     return {
-        "session_id": session_record.id if session_record else None,
-        "total_processed": len(handwriting_images),
+        "session_id": session_record.id,
+        "total_processed": len(validated_files),
         "status": "Sukses",
         "details": details
     }
@@ -268,6 +304,8 @@ KATEGORI_LABELS = {
     "MB": "Mulai Berkembang",
     "BSH": "Berkembang Sesuai Harapan",
     "BSB": "Berkembang Sangat Baik",
+    "Perlu Latihan": "Perlu Pendampingan Latihan Motorik",
+    "Sesuai": "Sesuai Usia",
 }
 
 KATEGORI_SCORES = {
@@ -275,7 +313,41 @@ KATEGORI_SCORES = {
     "MB": 2,
     "BSH": 3,
     "BSB": 4,
+    "PERLU LATIHAN": 2,
+    "SESUAI": 3,
 }
+
+
+def resolve_kategori_score(
+    kategori: Optional[str],
+    status: str = "",
+    parsed_json: Optional[dict] = None,
+) -> int:
+    kat_upper = (kategori or "").strip().upper()
+    if kat_upper in ("BB", "MB", "BSH", "BSB"):
+        return KATEGORI_SCORES[kat_upper]
+
+    if isinstance(parsed_json, dict):
+        w_info = parsed_json.get("kesimpulan_menulis")
+        d_info = parsed_json.get("kesimpulan_menggambar")
+        if isinstance(w_info, dict) and isinstance(d_info, dict) and "sesuai" in w_info and "sesuai" in d_info:
+            w_ok = bool(w_info.get("sesuai"))
+            d_ok = bool(d_info.get("sesuai"))
+            if w_ok and d_ok:
+                return 4
+            if w_ok or d_ok:
+                return 3
+            return 2
+
+    status_low = (status or "").strip().lower()
+    if "menulis & menggambar" in status_low:
+        return 4
+    if "sesuai menulis" in status_low or "sesuai menggambar" in status_low:
+        return 3
+    if "perlu pendampingan" in status_low:
+        return 2
+
+    return KATEGORI_SCORES.get(kat_upper, 2)
 
 
 def compute_reminder_info(student: models.Student, ref_date: Optional[date] = None) -> dict:
@@ -328,25 +400,53 @@ def compute_reminder_info(student: models.Student, ref_date: Optional[date] = No
     }
 
 
-def compute_delta_status(prev_assessment: Optional[models.Assessment], new_kategori: str, new_confidence: float) -> str:
+def compute_delta_status(
+    prev_assessment: Optional[models.Assessment],
+    new_kategori: str,
+    new_confidence: float,
+    new_status: str = "",
+    new_parsed: Optional[dict] = None,
+) -> str:
     if prev_assessment is None:
         return "Asesmen Awal"
-    old_score = KATEGORI_SCORES.get(prev_assessment.kategori, 0)
-    new_score = KATEGORI_SCORES.get(new_kategori, 0)
+
+    prev_parsed = None
+    if prev_assessment.result_json:
+        try:
+            prev_parsed = json.loads(prev_assessment.result_json)
+        except Exception:
+            prev_parsed = None
+
+    old_score = resolve_kategori_score(
+        prev_assessment.kategori,
+        prev_assessment.status or "",
+        prev_parsed,
+    )
+    new_score = resolve_kategori_score(new_kategori, new_status, new_parsed)
+
     if new_score > old_score:
         return "Meningkat"
     if new_score < old_score:
         return "Menurun"
-    prev_conf = float(prev_assessment.confidence or 0.0)
-    if new_confidence - prev_conf >= 3.0:
-        return "Meningkat"
-    if prev_conf - new_confidence >= 3.0:
-        return "Menurun"
+
+    # Selisih confidence hanya dibandingkan saat sama-sama berada di level lulus (skor >= 3),
+    # karena pada level 'Perlu Latihan' nilai confidence merepresentasikan keyakinan 'Belum Sesuai'.
+    if new_score >= 3:
+        prev_conf = float(prev_assessment.confidence or 0.0)
+        if new_confidence - prev_conf >= 3.0:
+            return "Meningkat"
+        if prev_conf - new_confidence >= 3.0:
+            return "Menurun"
+
     return "Stabil"
 
 
-def extract_indikator_scores(parsed_json: dict, fallback_kat: str = "MB") -> dict:
-    fallback_score = KATEGORI_SCORES.get(fallback_kat, 2)
+def extract_indikator_scores(
+    parsed_json: dict,
+    fallback_kat: str = "MB",
+    fallback_status: str = "",
+) -> dict:
+    fallback_score = resolve_kategori_score(fallback_kat, fallback_status, parsed_json)
     scores = {
         "kestabilan_goresan": fallback_score,
         "kontrol_tekanan": fallback_score,
@@ -400,6 +500,24 @@ def validate_uploaded_image(image: UploadFile, file_bytes: bytes, label_context:
             detail=f"Ukuran berkas '{image.filename}' untuk {label_context} melebihi batas maksimum 5 MB ({len(file_bytes) / (1024 * 1024):.2f} MB)."
         )
     return ext
+
+
+def delete_handwriting_files(image_paths: List[Optional[str]]) -> None:
+    base_dir = os.path.abspath(HANDWRITING_DIR)
+    for raw_path in image_paths:
+        if not raw_path:
+            continue
+        filename = os.path.basename(str(raw_path).strip())
+        if not filename:
+            continue
+        target_path = os.path.abspath(os.path.join(base_dir, filename))
+        if os.path.commonpath([base_dir, target_path]) != base_dir or target_path == base_dir:
+            continue
+        try:
+            if os.path.isfile(target_path):
+                os.remove(target_path)
+        except OSError:
+            pass
 
 
 def calculate_age_months(birth_date: date, ref_date: Optional[date] = None) -> float:
@@ -553,7 +671,12 @@ def build_student_progress_payload(student: models.Student) -> dict:
                 parsed = json.loads(a.result_json)
             except Exception:
                 parsed = {}
-        ind_scores = extract_indikator_scores(parsed, fallback_kat=a.kategori)
+        resolved_score = resolve_kategori_score(a.kategori, a.status or "", parsed)
+        ind_scores = extract_indikator_scores(
+            parsed,
+            fallback_kat=a.kategori,
+            fallback_status=a.status or "",
+        )
         progress_series.append({
             "assessment_id": a.id,
             "sequence_number": item["sequence_number"],
@@ -562,7 +685,7 @@ def build_student_progress_payload(student: models.Student) -> dict:
             "age_months": a.age_months,
             "kategori": a.kategori,
             "kategori_label": item["kategori_label"],
-            "kategori_score": KATEGORI_SCORES.get(a.kategori, 2),
+            "kategori_score": resolved_score,
             "confidence": a.confidence,
             "delta_status": item["delta_status"],
             "indikator_scores": ind_scores,
@@ -845,8 +968,15 @@ def delete_class(
     db: Session = Depends(get_db),
 ):
     cls = get_owned_class(class_id, current_user, db)
+    image_paths = [
+        a.image_path
+        for st in (cls.students or [])
+        for a in (st.assessments or [])
+        if a.image_path
+    ]
     db.delete(cls)
     db.commit()
+    delete_handwriting_files(image_paths)
     return {"message": "Kelas beserta seluruh data siswa dan asesmennya berhasil dihapus."}
 
 
@@ -943,8 +1073,10 @@ def delete_student(
     db: Session = Depends(get_db),
 ):
     student = get_owned_student(student_id, current_user, db)
+    image_paths = [a.image_path for a in (student.assessments or []) if a.image_path]
     db.delete(student)
     db.commit()
+    delete_handwriting_files(image_paths)
     return {"message": "Data siswa beserta riwayat asesmennya berhasil dihapus."}
 
 
@@ -1065,7 +1197,13 @@ async def create_student_assessment(
     )
     seq_number = len(existing_asc) + 1
     prev_assessment = existing_asc[-1] if existing_asc else None
-    delta_status = compute_delta_status(prev_assessment, result["kategori"], float(result["confidence"]))
+    delta_status = compute_delta_status(
+        prev_assessment,
+        result["kategori"],
+        float(result["confidence"]),
+        new_status=result.get("status", ""),
+        new_parsed=result,
+    )
     period_label = f"Asesmen Ke-{seq_number} ({now_utc.strftime('%d %b %Y')})"
     clean_notes = (teacher_notes or "").strip()
 
@@ -1120,13 +1258,13 @@ async def create_student_assessment(
         created_at=now_utc,
     )
     db.add(assessment)
-    db.commit()
-    db.refresh(assessment)
+    db.flush()
 
     full_payload["assessment_id"] = assessment.id
     full_payload["id"] = assessment.id
     assessment.result_json = json.dumps(full_payload, ensure_ascii=False)
     db.commit()
+    db.refresh(assessment)
 
     return full_payload
 
@@ -1291,6 +1429,15 @@ if os.path.isdir(FRONTEND_DIST):
         app.mount("/graphelp/assets", StaticFiles(directory=assets_dir), name="graphelp_assets")
         app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
 
+    @app.get("/graphelp")
+    @app.get("/graphelp/")
+    @app.get("/")
+    async def serve_root_index():
+        index_file = os.path.join(FRONTEND_DIST, "index.html")
+        if os.path.isfile(index_file):
+            return FileResponse(index_file)
+        return {"message": "Graphelp API is running"}
+
     @app.get("/graphelp/{full_path:path}")
     async def serve_graphelp_spa(full_path: str):
         target = os.path.join(FRONTEND_DIST, full_path)
@@ -1310,12 +1457,3 @@ if os.path.isdir(FRONTEND_DIST):
         if os.path.isfile(index_file):
             return FileResponse(index_file)
         return {"error": "Frontend build not found"}
-
-    @app.get("/graphelp")
-    @app.get("/graphelp/")
-    @app.get("/")
-    async def serve_root_index():
-        index_file = os.path.join(FRONTEND_DIST, "index.html")
-        if os.path.isfile(index_file):
-            return FileResponse(index_file)
-        return {"message": "Graphelp API is running"}

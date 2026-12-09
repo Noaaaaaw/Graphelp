@@ -47,8 +47,7 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
         { href: "/analyze", labelKey: "nav.analyze", isProtected: true },
         ...(user?.role === "guru"
             ? [
-                { href: "/student", labelKey: "nav.student" },
-                { href: "/history", labelKey: "nav.history" }
+                { href: "/student", labelKey: "nav.student" }
               ]
             : user
             ? [

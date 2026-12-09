@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { authFetch, extractErrorMessage } from "../config/api";
+import HandwritingCanvas from "../components/HandwritingCanvas";
 
 function CloudUploadIcon() {
     return (
@@ -49,16 +51,6 @@ function CameraTabIcon() {
     );
 }
 
-function EraserIcon() {
-    return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L12 21" />
-            <path d="M22 21H7" />
-            <path d="m5 11 6 6" />
-        </svg>
-    );
-}
-
 function XIcon() {
     return (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -75,18 +67,6 @@ function RotateIcon() {
             <path d="M21 3v5h-5" />
             <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16" />
             <path d="M3 21v-5h5" />
-        </svg>
-    );
-}
-
-function TrashIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18" />
-            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            <path d="M10 11v6" />
-            <path d="M14 11v6" />
         </svg>
     );
 }
@@ -263,160 +243,6 @@ const TIPS = [
 
 const STAR_COUNT = 24;
 
-function SignaturePad({ onChangeHasDrawn }) {
-    const { t } = useTranslation();
-    const containerRef = useRef(null);
-    const canvasRef = useRef(null);
-    const ctxRef = useRef(null);
-    const isDrawingRef = useRef(false);
-    const [hasDrawn, setHasDrawn] = useState(false);
-    const [tool, setTool] = useState("pen");
-    const [lineWidth, setLineWidth] = useState(3);
-
-    useEffect(() => {
-        const container = containerRef.current;
-        const canvas = canvasRef.current;
-        if (!container || !canvas) return;
-
-        const setupCanvas = () => {
-            const dpr = window.devicePixelRatio || 1;
-            const { clientWidth, clientHeight } = container;
-            canvas.width = clientWidth * dpr;
-            canvas.height = clientHeight * dpr;
-            const ctx = canvas.getContext("2d");
-            ctx.scale(dpr, dpr);
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctxRef.current = ctx;
-        };
-
-        setupCanvas();
-        window.addEventListener("resize", setupCanvas);
-        return () => window.removeEventListener("resize", setupCanvas);
-    }, []);
-
-    function getPos(e) {
-        const rect = canvasRef.current.getBoundingClientRect();
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    }
-
-    function handlePointerDown(e) {
-        const ctx = ctxRef.current;
-        if (!ctx) return;
-        canvasRef.current.setPointerCapture(e.pointerId);
-        isDrawingRef.current = true;
-
-        ctx.globalCompositeOperation = tool === "eraser" ? "destination-out" : "source-over";
-        ctx.strokeStyle = "#26324a";
-        ctx.lineWidth = tool === "eraser" ? lineWidth * 4 : lineWidth;
-
-        const { x, y } = getPos(e);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-    }
-
-    function handlePointerMove(e) {
-        if (!isDrawingRef.current) return;
-        const ctx = ctxRef.current;
-        const { x, y } = getPos(e);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-        if (tool === "pen" && !hasDrawn) {
-            setHasDrawn(true);
-            onChangeHasDrawn?.(true);
-        }
-    }
-
-    function handlePointerUp() {
-        isDrawingRef.current = false;
-    }
-
-    function handleClear() {
-        const ctx = ctxRef.current;
-        const canvas = canvasRef.current;
-        if (!ctx || !canvas) return;
-        const dpr = window.devicePixelRatio || 1;
-        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-        setHasDrawn(false);
-        onChangeHasDrawn?.(false);
-    }
-
-    return (
-        <>
-            <div
-                className={`signature-pad ${isDrawingRef.current ? "active-drawing" : ""}`}
-                ref={containerRef}
-            >
-                <canvas
-                    ref={canvasRef}
-                    className="signature-canvas"
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    onPointerLeave={handlePointerUp}
-                />
-                {!hasDrawn && (
-                    <div className="signature-placeholder">
-                        {t("analyze.pad.placeholder")}
-                    </div>
-                )}
-            </div>
-
-            <div className="signature-toolbar-bar">
-
-                <button
-                    type="button"
-                    className={`tool-btn ${tool === "pen" ? "active" : ""}`}
-                    onClick={() => setTool("pen")}
-                    aria-label={t("analyze.pad.pen")}
-                    title={t("analyze.pad.pen")}
-                >
-                    <PencilTabIcon />
-                </button>
-
-                <button
-                    type="button"
-                    className={`tool-btn ${tool === "eraser" ? "active" : ""}`}
-                    onClick={() => setTool("eraser")}
-                    aria-label={t("analyze.pad.eraser")}
-                    title={t("analyze.pad.eraser")}
-                >
-                    <EraserIcon />
-                </button>
-
-                <div className="size-slider-wrap">
-                    <span className="size-dot size-dot-sm" />
-                    <input
-                        type="range"
-                        min="1"
-                        max="8"
-                        step="1"
-                        value={lineWidth}
-                        onChange={(e) => setLineWidth(Number(e.target.value))}
-                        className="size-slider"
-                        aria-label={t("analyze.pad.size")}
-                    />
-                    <span className="size-dot size-dot-lg" />
-                </div>
-
-                <span className="color-swatch" aria-hidden="true" />
-
-                <button
-                    type="button"
-                    className="tool-btn tool-btn-danger"
-                    onClick={handleClear}
-                    disabled={!hasDrawn}
-                    aria-label={t("analyze.pad.clearAll")}
-                    title={t("analyze.pad.clearAll")}
-                >
-                    <TrashIcon />
-                </button>
-
-            </div>
-        </>
-    );
-}
-
 function CameraView({ onClose, onCapture }) {
     const { t } = useTranslation();
     const videoRef = useRef(null);
@@ -551,6 +377,7 @@ function AnalyzePage() {
     const [cameraOpen, setCameraOpen] = useState(false);
     const [capturedPhoto, setCapturedPhoto] = useState(null);
     const fileInputRef = useRef(null);
+    const canvasRef = useRef(null);
 
     function handleFileSelect(file) {
         if (file) {
@@ -574,8 +401,8 @@ function AnalyzePage() {
         );
     }
 
-    async function handleAnalyze() {
-        if (!fileObj) return;
+    async function analyzeFile(file) {
+        if (!file) return;
         setIsLoading(true);
 
         const formData = new FormData();
@@ -585,30 +412,64 @@ function AnalyzePage() {
         formData.append("student_names", "Anda");
         formData.append("ages", "0");
         formData.append("genders", "L");
-        formData.append("handwriting_images", fileObj);
+        formData.append("handwriting_images", file);
 
         try {
-            const response = await fetch("http://localhost:8000/analyze-handwriting", {
+            const response = await authFetch("/analyze-handwriting", {
                 method: "POST",
                 body: formData,
             });
-            const data = await response.json();
+            const data = await response.json().catch(() => ({}));
             if (response.ok) {
                 const result = data.details?.[0];
                 if (!result) {
                     alert(t("analyze.errEmpty"));
                 } else {
-                    const image = await fileToDataUrl(fileObj);
+                    const image = await fileToDataUrl(file);
                     navigate("/analyze/result", { state: { result, image } });
                 }
             } else {
-                alert(data.detail || t("analyze.errFailed"));
+                alert(extractErrorMessage(data, t("analyze.errFailed")));
             }
         } catch (error) {
             console.error("Error:", error);
             alert(t("analyze.errServer"));
         } finally {
             setIsLoading(false);
+        }
+    }
+
+    // Tab Upload Foto
+    function handleAnalyze() {
+        return analyzeFile(fileObj);
+    }
+
+    // Tab Tulis Manual: kanvas diekspor jadi PNG berlatar putih
+    async function handleAnalyzeManual() {
+        if (!hasDrawn) return;
+        try {
+            const file = await canvasRef.current?.exportAsFile("tulis-manual.png");
+            if (!file) {
+                alert(t("analyze.errEmpty"));
+                return;
+            }
+            await analyzeFile(file);
+        } catch (error) {
+            console.error("Canvas export error:", error);
+            alert(t("analyze.errFailed"));
+        }
+    }
+
+    // Tab Scan Kamera: data URL hasil jepretan diubah jadi File
+    async function handleAnalyzeCamera() {
+        if (!capturedPhoto) return;
+        try {
+            const blob = await (await fetch(capturedPhoto)).blob();
+            const file = new File([blob], "scan-kamera.png", { type: blob.type || "image/png" });
+            await analyzeFile(file);
+        } catch (error) {
+            console.error("Camera photo error:", error);
+            alert(t("analyze.errFailed"));
         }
     }
 
@@ -737,9 +598,14 @@ function AnalyzePage() {
                         {/* ---------- Tab: Tulis Manual ---------- */}
                         {activeTab === "manual" && (
                             <div className="analyze-panel">
-                                <SignaturePad onChangeHasDrawn={setHasDrawn} />
-                                <button type="button" className="analyze-submit" disabled={!hasDrawn}>
-                                    {t("analyze.continue")}
+                                <HandwritingCanvas ref={canvasRef} onChangeHasDrawn={setHasDrawn} />
+                                <button
+                                    type="button"
+                                    className="analyze-submit"
+                                    disabled={!hasDrawn || isLoading}
+                                    onClick={handleAnalyzeManual}
+                                >
+                                    {isLoading ? t("analyze.analyzing") : t("analyze.continue")}
                                 </button>
                             </div>
                         )}
@@ -790,8 +656,13 @@ function AnalyzePage() {
                                                 </button>
                                             </div>
                                         </div>
-                                        <button type="button" className="analyze-submit" disabled={!capturedPhoto}>
-                                            {t("analyze.continue")}
+                                        <button
+                                            type="button"
+                                            className="analyze-submit"
+                                            disabled={!capturedPhoto || isLoading}
+                                            onClick={handleAnalyzeCamera}
+                                        >
+                                            {isLoading ? t("analyze.analyzing") : t("analyze.continue")}
                                         </button>
                                     </>
                                 )}

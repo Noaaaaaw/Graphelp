@@ -495,7 +495,10 @@
     "notesPh": "Contoh: Anak sudah dapat memegang alat tulis dengan lebih stabil dibandingkan bulan lalu...",
     "processAssess": "Proses Penilaian",
     "uploadAnother": "Unggah Foto Lain",
-    "doneClose": "Selesai & Tutup"
+    "doneClose": "Selesai & Tutup",
+    "tabUpload": "Unggah Gambar",
+    "tabDraw": "Tulis Langsung",
+    "errNoDrawing": "Silakan tulis atau gambar goresan terlebih dahulu pada kanvas."
   },
   "parentChildProgress": {
     "loginRequired": "Silakan masuk terlebih dahulu untuk melihat laporan perkembangan anak Anda.",
