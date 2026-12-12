@@ -5235,9 +5235,9 @@ body {
 
 .gc-folder-header {
     display: flex;
-    justify-content: center;
+    justify-content: space-between;
     align-items: center;
-    text-align: center;
+    text-align: left;
     gap: 16px;
     flex-wrap: wrap;
     padding-bottom: 20px;
