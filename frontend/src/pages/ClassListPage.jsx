@@ -342,6 +342,15 @@ export default function ClassListPage() {
                             <h2 className="gc-folder-title">{t("classList.folderTitle")}</h2>
                             <p className="gc-folder-subtitle">{t("classList.schoolLabel")}: {schoolName}</p>
                         </div>
+
+                        <button
+                            type="button"
+                            className="gc-navy-btn"
+                            onClick={handleOpenCreateModal}
+                        >
+                            <PlusIcon />
+                            <span>{t("classList.newClass")}</span>
+                        </button>
                     </div>
 
                     {!loading && totalDue > 0 && (
@@ -377,6 +386,15 @@ export default function ClassListPage() {
                                     components={{ strong: <strong /> }}
                                 />
                             </p>
+                            <button
+                                type="button"
+                                className="gc-navy-btn"
+                                style={{ marginTop: "10px" }}
+                                onClick={handleOpenCreateModal}
+                            >
+                                <PlusIcon />
+                                <span>{t("classList.newClass")}</span>
+                            </button>
                         </div>
                     ) : (
                         <div className="gc-class-grid">
