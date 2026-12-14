@@ -3,10 +3,11 @@
   "nav": {
     "home": "Home",
     "analyze": "Analyze",
-    "student": "Student",
+    "student": "Classes",
     "history": "History",
-    "monitoring": "Monitoring",
+    "monitoring": "Child Monitoring",
     "login": "Login",
+    "back": "Back",
     "loginRequired": "Please log in first to access the Analyze feature."
   },
   "profile": {
@@ -481,7 +482,9 @@
     "absenceNo": "Roll No.",
     "genderLabel": "Gender",
     "birthDate": "Date of Birth",
-    "birthHelp": "The student's age in months is calculated automatically from the date of birth.",
+    "birthHelp": "The student's age in months is calculated automatically from the date of birth (assessment range: 24–96 months).",
+    "agePreviewValid": "Estimated current age: {{age}} months (within the 24–96 months assessment range).",
+    "agePreviewOutOfRange": "Estimated current age: {{age}} months — outside the PAUD assessment range (24–96 months).",
     "deleteModalTitle": "Delete Student Data",
     "deleteConfirm": "Are you sure you want to delete the student <strong>{{name}}</strong> (Roll No. {{no}})?",
     "deleteWarning": "All fine motor assessment history of this student will also be deleted.",
@@ -548,7 +551,7 @@
     "reminderEyebrow": "PERIODIC ASSESSMENT REMINDER",
     "setSchedule": "Set Schedule",
     "nextDate": "Next Assessment Date",
-    "nextDateAuto": "Automatic (+30 days after the first assessment)",
+    "nextDateAuto": "Automatic (+6 months / 180 days after the first assessment)",
     "cycle": "Periodic Cycle",
     "cycleValue": "Every {{n}} days",
     "reminderNote": "This reminder is only a notification so monthly evaluations stay on schedule. The system keeps working normally whenever an assessment is done.",
@@ -584,7 +587,7 @@
     "schedDateLabel": "Next Assessment Date",
     "schedDateHelp": "Leave empty if you don't want to schedule a reminder yet.",
     "schedIntervalLabel": "Periodic Assessment Cycle Interval (Days)",
-    "schedIntervalHelp": "Default: 30 days (1 month). After each new assessment, the next schedule is automatically added using this cycle.",
+    "schedIntervalHelp": "Default: 180 days (6 months, following Indonesian Ministry of Health screening standards for ages 2–8). After each new assessment, the next reminder is added automatically — teachers can still run assessments anytime.",
     "saving": "Saving...",
     "saveSchedule": "Save Schedule",
     "view": {
@@ -610,6 +613,6 @@
     "noteStimulation": "Stimulation recommendations for teachers and parents",
     "noteTeacher": "Teacher observation notes",
     "noteNext": "Next periodic assessment reminder",
-    "nextDate": "{{date}} (automatically +30 days)"
+    "nextDate": "{{date}} (automatically +6 months / 180 days)"
   }
 }

@@ -132,7 +132,7 @@ def test_periodic_assessments_compute_delta_status_and_schedule(
         )
     assert second["sequence_number"] == 2
     assert second["delta_status"] == "Meningkat"
-    assert second["next_assessment_date"] == (date.today() + timedelta(days=30)).isoformat()
+    assert second["next_assessment_date"] == (date.today() + timedelta(days=180)).isoformat()
 
     progress = main.get_student_progress(student_id=st["id"], current_user=guru_user, db=db)
     scores = [pt["kategori_score"] for pt in progress["progress_series"]]

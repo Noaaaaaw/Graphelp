@@ -234,7 +234,7 @@ class ReminderInfo(BaseModel):
     label: str
     next_assessment_date: Optional[str] = None
     days_remaining: Optional[int] = None
-    interval_days: int = 30
+    interval_days: int = 180
 
 
 class StudentItemResponse(BaseModel):
@@ -247,7 +247,7 @@ class StudentItemResponse(BaseModel):
     age_months: float
     invitation_code: Optional[str] = None
     next_assessment_date: Optional[str] = None
-    assessment_interval_days: int = 30
+    assessment_interval_days: int = 180
     total_assessments: int = 0
     parent_count: int = 0
     reminder: Optional[ReminderInfo] = None
@@ -299,13 +299,13 @@ class AssessmentHistoryItemResponse(BaseModel):
 
 class StudentScheduleUpdate(BaseModel):
     next_assessment_date: Optional[date] = None
-    assessment_interval_days: Optional[int] = 30
+    assessment_interval_days: Optional[int] = 180
 
     @field_validator("assessment_interval_days")
     @classmethod
     def validate_interval(cls, v: Optional[int]) -> int:
         if v is None:
-            return 30
+            return 180
         if v < 1 or v > 365:
             raise ValueError("Interval asesmen berkala harus antara 1 hingga 365 hari.")
         return v
