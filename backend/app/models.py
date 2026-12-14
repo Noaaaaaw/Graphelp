@@ -74,7 +74,7 @@ class Student(Base):
     gender = Column(String(10), nullable=False)
     invitation_code = Column(String(20), unique=True, index=True, nullable=True)
     next_assessment_date = Column(Date, nullable=True)
-    assessment_interval_days = Column(Integer, default=30, nullable=False)
+    assessment_interval_days = Column(Integer, default=180, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     school_class = relationship("SchoolClass", back_populates="students")

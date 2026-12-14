@@ -11,6 +11,20 @@ const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
+function calcAgeMonthsPreview(birthDateStr) {
+    if (!birthDateStr) return null;
+    const parts = birthDateStr.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    const [by, bm, bd] = parts;
+    const now = new Date();
+    const birth = new Date(by, bm - 1, bd);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (birth > today) return null;
+    const months = (today.getFullYear() - by) * 12 + (today.getMonth() + 1 - bm);
+    const dayDiff = today.getDate() - bd;
+    return Math.max(0, Math.round((months + dayDiff / 30.4375) * 10) / 10);
+}
+
 function PlusIcon() {
     return (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -502,6 +516,8 @@ export default function ClassDetailPage() {
     };
 
     const todayStr = new Date().toISOString().split("T")[0];
+    const previewAgeMonths = calcAgeMonthsPreview(studentForm.birth_date);
+    const isPreviewAgeValid = previewAgeMonths !== null && previewAgeMonths >= 24 && previewAgeMonths <= 96;
 
     return (
         <main className="student-page">
@@ -772,8 +788,23 @@ export default function ClassDetailPage() {
                                     required
                                     className="student-input"
                                 />
-                                <small style={{ color: "#64748b", fontSize: "0.78rem" }}>
-                                    {t("classDetail.birthHelp")}
+                                <small
+                                    style={{
+                                        color:
+                                            previewAgeMonths === null
+                                                ? "#64748b"
+                                                : isPreviewAgeValid
+                                                ? "#0f766e"
+                                                : "#b91c1c",
+                                        fontSize: "0.78rem",
+                                        fontWeight: previewAgeMonths === null ? 400 : 600,
+                                    }}
+                                >
+                                    {previewAgeMonths === null
+                                        ? t("classDetail.birthHelp")
+                                        : isPreviewAgeValid
+                                        ? t("classDetail.agePreviewValid", { age: previewAgeMonths })
+                                        : t("classDetail.agePreviewOutOfRange", { age: previewAgeMonths })}
                                 </small>
                             </div>
 

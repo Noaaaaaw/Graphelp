@@ -1,12 +1,44 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useToast } from "./Toast";
 import LanguageSwitcher from "./LanguageSwitcher";
 
+function BackArrowIcon() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+        </svg>
+    );
+}
+
+function resolveBackTarget(pathname) {
+    if (matchPath("/analyze/result", pathname)) {
+        return "/analyze";
+    }
+    const studentDetail = matchPath("/student/:classId/siswa/:studentId", pathname);
+    if (studentDetail?.params?.classId) {
+        return `/student/${studentDetail.params.classId}`;
+    }
+    if (matchPath("/student/:classId", pathname)) {
+        return "/student";
+    }
+    if (matchPath("/my-children/:studentId", pathname)) {
+        return "/my-children";
+    }
+    return null;
+}
+
+function isLinkActive(pathname, href) {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+}
+
 function Navbar({ isMenuOpen, onCloseMenu }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const toast = useToast();
     const [user, setUser] = useState(null);
 
@@ -56,28 +88,51 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
             : []),
     ];
 
+    const backTarget = resolveBackTarget(pathname);
+
     return (
         <>
             <nav className="navbar">
+                {backTarget && (
+                    <button
+                        type="button"
+                        className="navbar-back"
+                        onClick={() => navigate(backTarget)}
+                    >
+                        <BackArrowIcon />
+                        <span>{t("nav.back")}</span>
+                    </button>
+                )}
+
                 <div className="navbar-links">
-                    {links.map((link) => (
-                        link.isProtected ? (
+                    {links.map((link) => {
+                        const active = isLinkActive(pathname, link.href);
+                        return link.isProtected ? (
                             <a
                                 key={link.href}
                                 href={link.href}
+                                className={active ? "active" : ""}
                                 onClick={(e) => handleAnalyzeClick(e)}
                                 style={{ cursor: "pointer" }}
                             >
                                 {t(link.labelKey)}
                             </a>
                         ) : (
-                            <Link key={link.href} to={link.href}>
+                            <Link
+                                key={link.href}
+                                to={link.href}
+                                className={active ? "active" : ""}
+                            >
                                 {t(link.labelKey)}
                             </Link>
-                        )
-                    ))}
+                        );
+                    })}
 
-                    {!user && <Link to="/login">{t("nav.login")}</Link>}
+                    {!user && (
+                        <Link to="/login" className={isLinkActive(pathname, "/login") ? "active" : ""}>
+                            {t("nav.login")}
+                        </Link>
+                    )}
                 </div>
             </nav>
 

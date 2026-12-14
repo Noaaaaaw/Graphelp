@@ -186,7 +186,7 @@ export default function StudentProgressView({
     const [selectedAssessmentId, setSelectedAssessmentId] = useState(assessments[0]?.id || null);
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
     const [schedDate, setSchedDate] = useState(student.next_assessment_date || "");
-    const [schedInterval, setSchedInterval] = useState(String(student.assessment_interval_days || 30));
+    const [schedInterval, setSchedInterval] = useState(String(student.assessment_interval_days || 180));
     const [savingSchedule, setSavingSchedule] = useState(false);
     const [copied, setCopied] = useState(false);
     const copyTimer = useRef(null);
@@ -208,12 +208,12 @@ export default function StudentProgressView({
         status: "belum_dijadwalkan",
         label: "",
         next_assessment_date: null,
-        interval_days: 30,
+        interval_days: 180,
     };
     const tone = REMINDER_TONE[reminder.status] || REMINDER_TONE.belum_dijadwalkan;
     const hasCountdown = reminder.status !== "belum_dijadwalkan" && !Number.isNaN(Number(reminder.days_remaining));
     const daysNum = Number(reminder.days_remaining);
-    const intervalDays = Number(reminder.interval_days) || 30;
+    const intervalDays = Number(reminder.interval_days) || 180;
     const barPct = hasCountdown
         ? Math.max(4, Math.min(100, Math.round((1 - Math.max(0, daysNum) / intervalDays) * 100)))
         : 0;
@@ -229,7 +229,7 @@ export default function StudentProgressView({
 
     const handleOpenScheduleModal = () => {
         setSchedDate(student.next_assessment_date || "");
-        setSchedInterval(String(student.assessment_interval_days || 30));
+        setSchedInterval(String(student.assessment_interval_days || 180));
         setIsScheduleModalOpen(true);
     };
 
@@ -240,7 +240,7 @@ export default function StudentProgressView({
         try {
             await onSaveSchedule({
                 next_assessment_date: schedDate || null,
-                assessment_interval_days: Number(schedInterval) || 30,
+                assessment_interval_days: Number(schedInterval) || 180,
             });
             setIsScheduleModalOpen(false);
         } finally {

@@ -74,7 +74,7 @@ def ensure_classroom_schema():
         if "next_assessment_date" not in student_cols:
             conn.execute(text("ALTER TABLE students ADD COLUMN next_assessment_date DATE"))
         if "assessment_interval_days" not in student_cols:
-            conn.execute(text("ALTER TABLE students ADD COLUMN assessment_interval_days INTEGER DEFAULT 30 NOT NULL"))
+            conn.execute(text("ALTER TABLE students ADD COLUMN assessment_interval_days INTEGER DEFAULT 180 NOT NULL"))
 
         if "sequence_number" not in assessment_cols:
             conn.execute(text("ALTER TABLE assessments ADD COLUMN sequence_number INTEGER DEFAULT 1"))
@@ -95,7 +95,7 @@ def ensure_classroom_schema():
                 st.invitation_code = generate_unique_invitation_code(db)
                 dirty = True
             if not st.assessment_interval_days:
-                st.assessment_interval_days = 30
+                st.assessment_interval_days = 180
                 dirty = True
 
             sorted_asc = sorted(
@@ -116,7 +116,7 @@ def ensure_classroom_schema():
 
             if sorted_asc and not st.next_assessment_date:
                 last_dt = sorted_asc[-1].created_at.date() if sorted_asc[-1].created_at else date.today()
-                st.next_assessment_date = last_dt + timedelta(days=st.assessment_interval_days or 30)
+                st.next_assessment_date = last_dt + timedelta(days=st.assessment_interval_days or 180)
                 dirty = True
 
         if dirty:
@@ -353,7 +353,7 @@ def resolve_kategori_score(
 def compute_reminder_info(student: models.Student, ref_date: Optional[date] = None) -> dict:
     if ref_date is None:
         ref_date = date.today()
-    interval = student.assessment_interval_days or 30
+    interval = student.assessment_interval_days or 180
     next_dt = student.next_assessment_date
     if not next_dt:
         return {
@@ -596,7 +596,7 @@ def format_student_dict(student: models.Student) -> dict:
         "age_months": age_months,
         "invitation_code": student.invitation_code or "",
         "next_assessment_date": student.next_assessment_date.isoformat() if student.next_assessment_date else None,
-        "assessment_interval_days": student.assessment_interval_days or 30,
+        "assessment_interval_days": student.assessment_interval_days or 180,
         "total_assessments": total_assessments,
         "parent_count": len(student.parent_links or []),
         "reminder": reminder,
@@ -1034,7 +1034,7 @@ def create_student(
         birth_date=data.birth_date,
         gender=data.gender,
         invitation_code=inv_code,
-        assessment_interval_days=30,
+        assessment_interval_days=180,
         created_at=datetime.now(timezone.utc),
     )
     db.add(new_student)
@@ -1207,8 +1207,8 @@ async def create_student_assessment(
     period_label = f"Asesmen Ke-{seq_number} ({now_utc.strftime('%d %b %Y')})"
     clean_notes = (teacher_notes or "").strip()
 
-    # Jadwalkan pengingat asesmen berikutnya otomatis (+30 hari atau sesuai interval siswa)
-    interval_days = student.assessment_interval_days or 30
+    # Jadwalkan pengingat asesmen berikutnya otomatis (+180 hari / 6 bulan sesuai standar Kemenkes RI atau interval siswa)
+    interval_days = student.assessment_interval_days or 180
     next_date = date.today() + timedelta(days=interval_days)
     student.next_assessment_date = next_date
     if not student.invitation_code:

@@ -3,10 +3,11 @@
   "nav": {
     "home": "Beranda",
     "analyze": "Analisis",
-    "student": "Siswa",
+    "student": "Kelas",
     "history": "Riwayat",
-    "monitoring": "Monitoring",
+    "monitoring": "Monitoring Anak",
     "login": "Masuk",
+    "back": "Kembali",
     "loginRequired": "Silakan masuk terlebih dahulu untuk mengakses fitur Analisis."
   },
   "profile": {
@@ -481,7 +482,9 @@
     "absenceNo": "Nomor Absen",
     "genderLabel": "Jenis Kelamin",
     "birthDate": "Tanggal Lahir",
-    "birthHelp": "Usia siswa dalam bulan akan dihitung secara otomatis berdasarkan tanggal lahir.",
+    "birthHelp": "Usia siswa dalam bulan akan dihitung otomatis berdasarkan tanggal lahir (rentang asesmen: 24–96 bulan).",
+    "agePreviewValid": "Perkiraan usia saat ini: {{age}} bulan (sesuai rentang asesmen 24–96 bulan).",
+    "agePreviewOutOfRange": "Perkiraan usia saat ini: {{age}} bulan — di luar rentang asesmen PAUD (24–96 bulan).",
     "deleteModalTitle": "Hapus Data Siswa",
     "deleteConfirm": "Apakah Anda yakin ingin menghapus siswa <strong>{{name}}</strong> (Nomor Absen {{no}})?",
     "deleteWarning": "Seluruh riwayat penilaian motorik halus siswa ini juga akan dihapus.",
@@ -548,7 +551,7 @@
     "reminderEyebrow": "PENGINGAT PENILAIAN BERKALA",
     "setSchedule": "Atur Jadwal",
     "nextDate": "Tanggal Penilaian Berikutnya",
-    "nextDateAuto": "Otomatis (+30 hari setelah penilaian pertama)",
+    "nextDateAuto": "Otomatis (+6 bulan / 180 hari setelah penilaian pertama)",
     "cycle": "Siklus Berkala",
     "cycleValue": "Setiap {{n}} hari",
     "reminderNote": "Pengingat ini hanya berupa notifikasi agar evaluasi bulanan tetap sesuai jadwal. Sistem tetap berjalan normal setiap kali penilaian dilakukan.",
@@ -584,7 +587,7 @@
     "schedDateLabel": "Tanggal Penilaian Berikutnya",
     "schedDateHelp": "Kosongkan jika Anda belum ingin menjadwalkan pengingat.",
     "schedIntervalLabel": "Interval Siklus Penilaian Berkala (Hari)",
-    "schedIntervalHelp": "Default: 30 hari (1 bulan). Setelah setiap penilaian baru, jadwal berikutnya akan ditambahkan secara otomatis berdasarkan siklus ini.",
+    "schedIntervalHelp": "Default: 180 hari (6 bulan, sesuai standar skrining Kemenkes RI untuk usia 2–8 tahun). Setelah setiap penilaian baru, jadwal pengingat berikutnya ditambahkan otomatis — guru tetap bisa melakukan tes kapan saja.",
     "saving": "Menyimpan...",
     "saveSchedule": "Simpan Jadwal",
     "view": {
@@ -610,6 +613,6 @@
     "noteStimulation": "Rekomendasi Stimulasi untuk Guru dan Orang Tua",
     "noteTeacher": "Catatan Observasi Guru",
     "noteNext": "Pengingat Penilaian Berkala Berikutnya",
-    "nextDate": "{{date}} (otomatis +30 hari)"
+    "nextDate": "{{date}} (otomatis +6 bulan / 180 hari)"
   }
 }
