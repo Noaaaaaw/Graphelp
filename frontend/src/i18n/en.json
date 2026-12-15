@@ -113,6 +113,11 @@
     "errEmpty": "The analysis result is empty.",
     "errFailed": "Failed to process the analysis.",
     "errServer": "Unable to connect to the server.",
+    "ageLabel": "Child Age (months)",
+    "ageHint": "Early childhood range 24–96 months",
+    "taskTypeLabel": "Worksheet Type",
+    "taskTypeWriting": "Handwriting Worksheet",
+    "taskTypeDrawing": "Drawing Activity",
     "tabs": {
       "foto": "Upload Photo",
       "manual": "Write Manually",

@@ -113,6 +113,11 @@
     "errEmpty": "Hasil analisis kosong.",
     "errFailed": "Gagal memproses analisis.",
     "errServer": "Tidak dapat terhubung ke server.",
+    "ageLabel": "Usia Anak (bulan)",
+    "ageHint": "Rentang PAUD 24–96 bulan",
+    "taskTypeLabel": "Jenis Lembar Kerja",
+    "taskTypeWriting": "Lembar Kerja Tulisan",
+    "taskTypeDrawing": "Aktivitas Gambar",
     "tabs": {
       "foto": "Unggah Foto",
       "manual": "Menulis Manual",

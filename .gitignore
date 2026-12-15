@@ -26,6 +26,7 @@ ANALISIS_*.md
 
 # Local artifacts
 .archify/
+graphify-out/
 
 # AI Agent private skills & customizations (local only)
 .agents/
@@ -50,3 +51,8 @@ dataset/
 backend/ml_models/model_kesimpulan_motorik.joblib
 
 backend/uploads/
+
+# Local Reference PDFs, Manual Book & Presentation Artifacts (Do Not Push)
+referensi_pdf/
+manual_book/
+projects/

@@ -190,6 +190,7 @@ async def analyze_handwriting(
     ages: List[str] = Form(...),
     genders: List[str] = Form(...),
     handwriting_images: List[UploadFile] = File(...),
+    task_type: Optional[str] = Form(None),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -230,7 +231,16 @@ async def analyze_handwriting(
         except (ValueError, IndexError):
             usia_val = 45.0
 
-        result = predict_motorik_siswa(content, usia_bulan=usia_val)
+        clean_task_type = (
+            task_type.strip()
+            if isinstance(task_type, str) and task_type.strip()
+            else "Lembar Kerja Tulisan"
+        )
+        result = predict_motorik_siswa(
+            content,
+            usia_bulan=usia_val,
+            tipe_tugas=clean_task_type,
+        )
 
         image_url = f"/uploads/handwriting/{filename}"
 
@@ -278,6 +288,7 @@ async def analyze_handwriting(
             "indikator_klinis_table": result.get("indikator_klinis_table", []),
             "kesimpulan_menulis": result.get("kesimpulan_menulis", {}),
             "kesimpulan_menggambar": result.get("kesimpulan_menggambar", {}),
+            "tahap1_profil": result.get("tahap1_profil", {}),
             "pred_type": pred_type_val,
             "type_name": type_name_val,
             "description": result.get("alasan_klinis", ""),
