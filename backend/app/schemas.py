@@ -1,16 +1,16 @@
 from datetime import date
 from typing import Optional, List, Any, Dict
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class UserRegister(BaseModel):
-    username: str
+    username: str = Field(min_length=3, max_length=100)
     email: EmailStr
-    password: str
+    password: str = Field(min_length=6, max_length=128)
     role: Optional[str] = "public"
-    school_name: Optional[str] = None
-    school_email: Optional[str] = None
-    bukti_path: Optional[str] = None
+    school_name: Optional[str] = Field(default=None, max_length=255)
+    school_email: Optional[str] = Field(default=None, max_length=255)
+    bukti_path: Optional[str] = Field(default=None, max_length=255)
 
 
 class UserLogin(BaseModel):
@@ -19,13 +19,31 @@ class UserLogin(BaseModel):
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     username: str
     email: str
     role: str
 
-    class Config:
-        from_attributes = True
+
+class MessageResponse(BaseModel):
+    message: str
+
+
+class LoginUserInfo(BaseModel):
+    id: int
+    username: str
+    email: str
+    role: str
+    school_name: Optional[str] = None
+
+
+class LoginResponse(BaseModel):
+    message: str
+    access_token: str
+    token_type: str
+    user: LoginUserInfo
 
 
 class OTPRequest(BaseModel):
@@ -40,10 +58,12 @@ class OTPVerify(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
     otp: str
-    new_password: str
+    new_password: str = Field(min_length=6, max_length=128)
 
 
 class StudentResultResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     session_id: int
     absence_number: Optional[str] = None
@@ -58,11 +78,10 @@ class StudentResultResponse(BaseModel):
     image_path: Optional[str] = None
     created_at: Optional[str] = None
 
-    class Config:
-        from_attributes = True
-
 
 class AnalysisSessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     user_id: int
     school_name: str
@@ -71,15 +90,11 @@ class AnalysisSessionResponse(BaseModel):
     created_at: str
     date: Optional[str] = None
 
-    class Config:
-        from_attributes = True
-
 
 class AnalysisSessionDetailResponse(AnalysisSessionResponse):
-    student_results: list[StudentResultResponse] = []
+    model_config = ConfigDict(from_attributes=True)
 
-    class Config:
-        from_attributes = True
+    student_results: list[StudentResultResponse] = []
 
 
 # ==========================================
@@ -87,8 +102,8 @@ class AnalysisSessionDetailResponse(AnalysisSessionResponse):
 # ==========================================
 
 class ClassCreate(BaseModel):
-    name: str
-    academic_year: str
+    name: str = Field(max_length=150)
+    academic_year: str = Field(max_length=50)
 
     @field_validator("name")
     @classmethod
@@ -108,8 +123,8 @@ class ClassCreate(BaseModel):
 
 
 class ClassUpdate(BaseModel):
-    name: str
-    academic_year: str
+    name: str = Field(max_length=150)
+    academic_year: str = Field(max_length=50)
 
     @field_validator("name")
     @classmethod
@@ -129,6 +144,8 @@ class ClassUpdate(BaseModel):
 
 
 class ClassResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     user_id: int
     name: str
@@ -138,15 +155,12 @@ class ClassResponse(BaseModel):
     due_assessment_count: int = 0
     created_at: str
 
-    class Config:
-        from_attributes = True
-
 
 class StudentCreate(BaseModel):
-    name: str
+    name: str = Field(max_length=255)
     absence_number: int
     birth_date: date
-    gender: str
+    gender: str = Field(max_length=10)
 
     @field_validator("name")
     @classmethod
@@ -180,10 +194,10 @@ class StudentCreate(BaseModel):
 
 
 class StudentUpdate(BaseModel):
-    name: str
+    name: str = Field(max_length=255)
     absence_number: int
     birth_date: date
-    gender: str
+    gender: str = Field(max_length=10)
 
     @field_validator("name")
     @classmethod
@@ -234,10 +248,12 @@ class ReminderInfo(BaseModel):
     label: str
     next_assessment_date: Optional[str] = None
     days_remaining: Optional[int] = None
-    interval_days: int = 180
+    interval_days: int = 30
 
 
 class StudentItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     class_id: int
     absence_number: int
@@ -247,14 +263,11 @@ class StudentItemResponse(BaseModel):
     age_months: float
     invitation_code: Optional[str] = None
     next_assessment_date: Optional[str] = None
-    assessment_interval_days: int = 180
+    assessment_interval_days: int = 30
     total_assessments: int = 0
     parent_count: int = 0
     reminder: Optional[ReminderInfo] = None
     last_assessment: Optional[LastAssessmentBrief] = None
-
-    class Config:
-        from_attributes = True
 
 
 class ClassStudentsResponse(BaseModel):
@@ -299,13 +312,13 @@ class AssessmentHistoryItemResponse(BaseModel):
 
 class StudentScheduleUpdate(BaseModel):
     next_assessment_date: Optional[date] = None
-    assessment_interval_days: Optional[int] = 180
+    assessment_interval_days: Optional[int] = 30
 
     @field_validator("assessment_interval_days")
     @classmethod
     def validate_interval(cls, v: Optional[int]) -> int:
         if v is None:
-            return 180
+            return 30
         if v < 1 or v > 365:
             raise ValueError("Interval asesmen berkala harus antara 1 hingga 365 hari.")
         return v
@@ -334,8 +347,8 @@ class StudentProgressResponse(BaseModel):
 
 
 class ClaimChildRequest(BaseModel):
-    invitation_code: str
-    relationship_label: Optional[str] = "Orang Tua"
+    invitation_code: str = Field(max_length=32)
+    relationship_label: Optional[str] = Field(default="Orang Tua", max_length=50)
 
     @field_validator("invitation_code")
     @classmethod

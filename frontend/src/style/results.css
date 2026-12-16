@@ -2,8 +2,8 @@
 .result-page {
     display: flex;
     flex-direction: column;
-    background: #faf7f0;
-    min-height: 100vh;
+    background: var(--color-bg, #f8fafc);
+    min-height: 100dvh;
 }
 
 .result-body {
@@ -612,9 +612,8 @@
     gap: 18px;
     padding: 16px 20px;
     border-radius: 18px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(4px);
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.24);
 }
 
 .result-ring {
@@ -702,7 +701,7 @@
     position: absolute;
     right: 22px;
     top: -10px;
-    font-family: Georgia, serif;
+    font-family: var(--font-sans, sans-serif);
     font-size: 110px;
     line-height: 1;
     color: rgba(47, 111, 107, 0.12);

@@ -11,14 +11,16 @@ body,
 }
 
 body {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: var(--font-sans, "Plus Jakarta Sans", Arial, sans-serif);
+    color: var(--color-text, #0f172a);
+    background: var(--color-bg, #f8fafc);
 }
 
 /* === HOMEPAGE === */
 .homepage {
     width: 100%;
-    background: #f4f4f4;
-    color: #222;
+    background: var(--color-bg, #f8fafc);
+    color: var(--color-text, #0f172a);
     overflow-x: hidden;
 }
 
@@ -1767,7 +1769,7 @@ body {
     line-height: 1.6;
     font-family: inherit;
     resize: vertical;
-    outline: none;
+    outline-offset: 2px;
 }
 
 .analyze-textarea:focus {
@@ -2012,7 +2014,7 @@ body {
     min-width: 40px;
     border-radius: 999px;
     background: linear-gradient(90deg, #e3d6ac, #2f6f6b);
-    outline: none;
+    outline-offset: 2px;
     cursor: pointer;
 }
 
@@ -3256,8 +3258,8 @@ body {
 .history-page {
     display: flex;
     flex-direction: column;
-    background: #faf7f0;
-    min-height: 100vh;
+    background: var(--color-bg, #f8fafc);
+    min-height: 100dvh;
 }
 
 /* ---------- HERO ---------- */
@@ -4700,7 +4702,7 @@ body {
     color: #2b2b2b;
     font-size: 14px;
     font-family: inherit;
-    outline: none;
+    outline-offset: 2px;
     transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
 }
 
@@ -5314,8 +5316,8 @@ body {
 .student-page {
     display: flex;
     flex-direction: column;
-    background: #faf7f0;
-    min-height: 100vh;
+    background: var(--color-bg, #f8fafc);
+    min-height: 100dvh;
 }
 
 .gc-folder-header {
@@ -5827,7 +5829,7 @@ body {
     background: #fbf9f4;
     font-size: 13.5px;
     color: #1e293b;
-    outline: none;
+    outline-offset: 2px;
     transition: border-color 0.18s ease, background 0.18s ease;
 }
 
@@ -7966,3 +7968,51 @@ body {
 }
 
 
+
+/* === OPSI A DESIGN SYSTEM ALIGNMENT & 44x44px TAP TARGETS === */
+.hamburger,
+.gc-icon-btn,
+.gc-modal-close {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.gc-primary-btn,
+.gc-secondary-btn,
+.gc-danger-btn,
+.analyze-submit-btn,
+.analyze-tab-btn,
+.start-btn {
+    min-height: 44px;
+}
+
+.analyze-page,
+.result-page {
+    background: var(--color-bg, #f8fafc);
+    color: var(--color-text, #0f172a);
+    font-family: var(--font-sans);
+}
+
+.analyze-card,
+.result-section,
+.result-interpret {
+    background: var(--color-surface, #ffffff);
+    border-color: var(--color-border, #e2e8f0);
+    border-radius: var(--radius-lg, 14px);
+    box-shadow: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.08));
+}
+
+.analyze-submit-btn {
+    background: var(--color-accent, #0f766e);
+    color: #ffffff;
+    border-radius: var(--radius-md, 10px);
+}
+
+.analyze-submit-btn:hover:not(:disabled) {
+    background: var(--color-accent-hover, #0d9488);
+}
+
+.gc-invite-code,
+.gc-code-pill {
+    font-family: var(--font-mono);
+}
