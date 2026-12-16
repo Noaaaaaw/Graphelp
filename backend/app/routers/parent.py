@@ -79,8 +79,8 @@ def list_parent_children(
             joinedload(models.ParentStudent.student)
             .joinedload(models.Student.school_class)
             .joinedload(models.SchoolClass.user),
-            selectinload(models.ParentStudent.student).selectinload(models.Student.assessments),
-            selectinload(models.ParentStudent.student).selectinload(models.Student.parent_links),
+            joinedload(models.ParentStudent.student).selectinload(models.Student.assessments),
+            joinedload(models.ParentStudent.student).selectinload(models.Student.parent_links),
         )
         .filter(models.ParentStudent.parent_id == current_user.id)
         .order_by(models.ParentStudent.created_at.desc(), models.ParentStudent.id.desc())
