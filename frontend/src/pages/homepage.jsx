@@ -114,9 +114,9 @@ function Homepage() {
 
                 <div className="hero-content">
                     <h1>
-                        AI-Powered<br />
-                        Handwriting<br />
-                        Analysis
+                        Pantau Motorik<br />
+                        Halus Anak<br />
+                        Sejak Dini
                     </h1>
 
                     <button className="analysis-button" onClick={handleMulaiAnalisis}>
@@ -384,7 +384,13 @@ function Homepage() {
 
                     <div className="vision-card reveal">
                         <div className="vision-card-header">
-                            <span className="vision-icon">🎯</span>
+                            <span className="vision-icon" aria-hidden="true">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <circle cx="12" cy="12" r="6" />
+                                    <circle cx="12" cy="12" r="2" />
+                                </svg>
+                            </span>
                             <h3>{t("home.vision.visionTitle")}</h3>
                         </div>
                         <p>{t("home.vision.visionText")}</p>
@@ -392,7 +398,12 @@ function Homepage() {
 
                     <div className="vision-card reveal">
                         <div className="vision-card-header">
-                            <span className="vision-icon">🚀</span>
+                            <span className="vision-icon" aria-hidden="true">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+                                </svg>
+                            </span>
                             <h3>{t("home.vision.missionTitle")}</h3>
                         </div>
                         <p>{t("home.vision.missionText")}</p>

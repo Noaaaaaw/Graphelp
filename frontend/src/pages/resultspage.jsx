@@ -78,6 +78,13 @@ function ShareIcon() {
 const RING_R = 46;
 const RING_C = 2 * Math.PI * RING_R;
 
+const KATEGORI_STYLE = {
+    BB: { bg: "#fee2e2", color: "#b91c1c", border: "#fca5a5", bar: "#ef4444" },
+    MB: { bg: "#ffedd5", color: "#c2410c", border: "#fdba74", bar: "#f97316" },
+    BSH: { bg: "#dcfce7", color: "#15803d", border: "#86efac", bar: "#22c55e" },
+    BSB: { bg: "#dbeafe", color: "#1d4ed8", border: "#93c5fd", bar: "#3b82f6" },
+};
+
 export default function ResultsPage() {
     const { t } = useTranslation();
     const { state } = useLocation();
@@ -108,19 +115,22 @@ export default function ResultsPage() {
         );
     }
 
+    const hasYa = String(result.kesimpulan || "").includes("Ya");
     const menulis = result.kesimpulan_menulis || {
-        sesuai: "Ya" in (result.kesimpulan || ""),
-        jawaban: "Ya" in (result.kesimpulan || "") ? "Ya" : "Tidak",
+        sesuai: hasYa,
+        jawaban: hasYa ? "Ya" : "Tidak",
         confidence: Number(result.confidence) || 85.0,
         alasan: result.alasan_klinis || "Goresan alat tulis stabil sesuai usianya."
     };
 
     const menggambar = result.kesimpulan_menggambar || {
-        sesuai: "Ya" in (result.kesimpulan || ""),
-        jawaban: "Ya" in (result.kesimpulan || "") ? "Ya" : "Tidak",
+        sesuai: hasYa,
+        jawaban: hasYa ? "Ya" : "Tidak",
         confidence: Number(result.confidence) || 85.0,
         alasan: result.alasan_klinis || "Koordinasi pola gambar baik sesuai usianya."
     };
+
+    const indikator4 = Array.isArray(result.indikator_klinis_table) ? result.indikator_klinis_table : [];
 
     const confW = Math.max(0, Math.min(100, Number(menulis.confidence) || 0));
     const confD = Math.max(0, Math.min(100, Number(menggambar.confidence) || 0));
@@ -200,10 +210,82 @@ export default function ResultsPage() {
                                 {result.status || result.kesimpulan || "Sesuai Usia"}
                             </h2>
                             <p style={{ margin: 0, fontSize: "0.85rem", color: "#475569" }}>
-                                Model Machine Learning menganalisis tarikan garis, getaran kontur, dan kontinuitas goresan anak.
+                                {result.alasan_klinis || "Model Deep Learning menganalisis komposisi goresan dan 4 indikator motorik halus anak."}
                             </p>
                         </div>
                     </div>
+
+                    {/* BLOK 2: PENILAIAN 4 INDIKATOR MOTORIK HALUS (BB / MB / BSH / BSB) */}
+                    {indikator4.length > 0 && (
+                        <div style={{ marginBottom: "24px", padding: "18px", borderRadius: "10px", border: "1px solid #cbd5e1", background: "#ffffff" }}>
+                            <div style={{ marginBottom: "14px" }}>
+                                <h3 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>
+                                    Penilaian 4 Indikator Motorik Halus (BB – BSB)
+                                </h3>
+                            </div>
+
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "12px" }}>
+                                {indikator4.map((item, idx) => {
+                                    const kat = String(item.kategori || item.capaian || "MB").toUpperCase();
+                                    const st = KATEGORI_STYLE[kat] || KATEGORI_STYLE.MB;
+                                    const skorNum = item.skor !== undefined && item.skor !== null ? Number(item.skor) : null;
+                                    const pct = skorNum !== null ? Math.max(0, Math.min(100, (skorNum / 4.0) * 100)) : 50;
+                                    return (
+                                        <div
+                                            key={item.indikator || item.nama || idx}
+                                            style={{
+                                                padding: "14px",
+                                                borderRadius: "10px",
+                                                border: "1px solid #e2e8f0",
+                                                background: "#f8fafc",
+                                                display: "flex",
+                                                flexDirection: "column",
+                                                gap: "8px",
+                                            }}
+                                        >
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                                                <strong style={{ fontSize: "0.92rem", color: "#0f172a" }}>
+                                                    {item.indikator || item.nama}
+                                                </strong>
+                                                <span
+                                                    style={{
+                                                        padding: "3px 9px",
+                                                        borderRadius: "999px",
+                                                        fontSize: "0.75rem",
+                                                        fontWeight: "800",
+                                                        background: st.bg,
+                                                        color: st.color,
+                                                        border: `1px solid ${st.border}`,
+                                                    }}
+                                                >
+                                                    {kat}
+                                                </span>
+                                            </div>
+                                            {skorNum !== null && (
+                                                <div style={{ fontSize: "0.82rem", fontWeight: "700", color: "#334155" }}>
+                                                    Skor: {skorNum.toFixed(2)} / 4.00
+                                                </div>
+                                            )}
+                                            <div style={{ height: "6px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden" }}>
+                                                <div
+                                                    style={{
+                                                        height: "100%",
+                                                        width: ready ? `${pct}%` : "0%",
+                                                        background: st.bar,
+                                                        borderRadius: "999px",
+                                                        transition: "width 0.8s ease",
+                                                    }}
+                                                />
+                                            </div>
+                                            <div style={{ fontSize: "0.78rem", color: "#475569" }}>
+                                                {item.label || ""}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
 
                     {/* 2 KARTU UTAMA ASESMEN (MENULIS & MENGGAMBAR) */}
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px", marginBottom: "24px" }}>
@@ -336,7 +418,7 @@ export default function ResultsPage() {
 
                     {/* REKOMENDASI STIMULASI GURU & ORANG TUA */}
                     {result.saran_guru && (
-                        <div style={{ padding: "14px 16px", background: "#eff6ff", borderRadius: "8px", borderLeft: "4px solid #0284c7", marginBottom: "24px" }}>
+                        <div style={{ padding: "14px 16px", background: "#eff6ff", borderRadius: "8px", borderLeft: "4px solid #0284c7", marginBottom: "16px" }}>
                             <div style={{ fontSize: "0.85rem", fontWeight: "700", color: "#0369a1", marginBottom: "4px" }}>
                                 💡 Rekomendasi Stimulasi Guru & Orang Tua
                             </div>
@@ -345,6 +427,10 @@ export default function ResultsPage() {
                             </p>
                         </div>
                     )}
+
+                    <div style={{ padding: "10px 14px", background: "#fefce8", border: "1px solid #fde68a", borderRadius: "8px", fontSize: "0.8rem", color: "#854d0e", marginBottom: "24px" }}>
+                        <strong>Catatan Penafsiran:</strong> Penilaian 4 indikator motorik halus (BB–BSB) menjadi acuan utama asesmen. Keputusan biner <em>Sesuai Usia (Ya/Tidak)</em> bersifat skrining pendukung awal dan tetap perlu dikonfirmasi melalui observasi langsung oleh guru.
+                    </div>
 
                     {/* AKSI CETAK & SHARE */}
                     <div className="result-actions" style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center" }}>
