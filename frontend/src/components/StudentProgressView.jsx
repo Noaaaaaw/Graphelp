@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import AssessmentResult from "./AssessmentResult";
 import { useToast } from "./Toast";
+import LoadingResult from "../components/LoadingResult";
 
 /* ---------- Konstanta ---------- */
 const KATEGORI_BADGE = {

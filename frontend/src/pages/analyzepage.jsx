@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authFetch, extractErrorMessage } from "../config/api";
 import HandwritingCanvas from "../components/HandwritingCanvas";
+import LoadingResult from "../components/LoadingResult";
 
 function CloudUploadIcon() {
     return (
@@ -527,6 +528,14 @@ function AnalyzePage() {
 
     return (
         <main className="analyze-page">
+             <LoadingResult
+                 visible={isLoading}
+                 messages={[
+                    t("analyze.loading.step1", "Reading the handwriting…"),
+                    t("analyze.loading.step2", "Checking stroke and spacing…"),
+                    t("analyze.loading.step3", "Putting the results together…"),
+                ]}
+            />
             {/* Hero */}
             <section className="analyze-hero">
                 {/* starfield */}

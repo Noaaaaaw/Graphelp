@@ -6,6 +6,7 @@ import { authFetch, extractErrorMessage } from "../config/api";
 import { SpaceHero } from "./ClassListPage";
 import AssessmentResult from "../components/AssessmentResult";
 import HandwritingCanvas from "../components/HandwritingCanvas";
+import LoadingResult from "../components/LoadingResult";
 
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
@@ -521,6 +522,7 @@ export default function ClassDetailPage() {
 
     return (
         <main className="student-page">
+            <LoadingResult visible={isAnalyzing} />
             <SpaceHero
                 title={classInfo ? t("classDetail.heroTitle", { name: classInfo.name }) : t("classDetail.heroTitleLoading")}
                 subtitle={
@@ -897,6 +899,15 @@ export default function ClassDetailPage() {
                         className={`gc-modal-card ${assessmentResult ? "gc-modal-card-wide" : "gc-modal-card-assess"}`}
                         onClick={(e) => e.stopPropagation()}
                     >
+                        <LoadingResult
+                            visible={isAnalyzing}
+                            messages={[
+                                t("classDetail.loaderStep1", { name: assessStudent?.name, defaultValue: "Reading {{name}}'s handwriting…" }),
+                                t("classDetail.loaderStep2", { defaultValue: "Checking stroke and spacing…" }),
+                                t("classDetail.loaderStep3", { defaultValue: "Putting the results together…" }),
+                            ]}
+                        />
+
                         <div className="gc-modal-header">
                             <h3>
                                 {assessmentResult

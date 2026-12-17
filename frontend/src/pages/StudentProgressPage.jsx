@@ -7,6 +7,7 @@ import { SpaceHero } from "./ClassListPage";
 import AssessmentResult from "../components/AssessmentResult";
 import StudentProgressView from "../components/StudentProgressView";
 import HandwritingCanvas from "../components/HandwritingCanvas";
+import LoadingResult from "../components/LoadingResult";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -261,6 +262,15 @@ export default function StudentProgressPage() {
 
     return (
         <main className="student-page">
+            <LoadingResult
+                visible={isAnalyzing}
+                messages={[
+                    t("classDetail.loaderStep1", { name: student?.name, defaultValue: "Reading {{name}}'s handwriting…" }),
+                    t("classDetail.loaderStep2", { defaultValue: "Checking stroke and spacing…" }),
+                    t("classDetail.loaderStep3", { defaultValue: "Putting the results together…" }),
+                ]}
+            />
+            
             <SpaceHero title={heroTitle} subtitle={heroSubtitle} />
 
             <section className="student-cardz">
