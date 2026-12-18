@@ -1,4 +1,6 @@
 import json
+import os
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +14,9 @@ from torchvision import models, transforms
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "ml_models" / "pure_dl"
 _CACHE = None
+_CACHE_LOCK = threading.Lock()
+MAX_INPUT_SIDE = 1280
+MAX_CROP_PRE_TTA_SIDE = 256
 
 LABEL_DESKRIPSI = {
     "BB": "Belum Berkembang",
@@ -56,8 +61,16 @@ def _pad_ke_persegi(img_pil: Image.Image, fill=(255, 255, 255)) -> Image.Image:
     )
 
 
-def _buat_variasi_tta(img_pil: Image.Image):
+def _siapkan_kotak_persegi(img_pil: Image.Image, target_side: int = MAX_CROP_PRE_TTA_SIDE) -> Image.Image:
     gray_sq = _pad_ke_persegi(img_pil.convert("L").convert("RGB"))
+    if gray_sq.size[0] > target_side:
+        interp = getattr(Image, "Resampling", Image).BILINEAR
+        gray_sq = gray_sq.resize((target_side, target_side), resample=interp)
+    return gray_sq
+
+
+def _buat_variasi_tta(img_pil: Image.Image):
+    gray_sq = _siapkan_kotak_persegi(img_pil)
     w, h = gray_sq.size
     m = max(2, int(0.04 * w))
     zoom_in = gray_sq.crop((m, m, w - m, h - m))
@@ -74,10 +87,18 @@ def _buat_variasi_tta(img_pil: Image.Image):
 
 
 def get_dl_models():
-    """Singleton loader untuk 5 fold MobileNetV2 (Tahap 1) + ExtraTrees 4 Fitur & Scaler (Tahap 2)."""
+    """Singleton loader thread-safe untuk 5 fold MobileNetV2 (Tahap 1) + ExtraTrees 4 Fitur & Scaler (Tahap 2)."""
     global _CACHE
     if _CACHE is not None:
         return _CACHE
+    with _CACHE_LOCK:
+        if _CACHE is not None:
+            return _CACHE
+        return _load_dl_models_unlocked()
+
+
+def _load_dl_models_unlocked():
+    global _CACHE
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -118,6 +139,17 @@ def get_dl_models():
     scaler_4 = joblib.load(scaler_path)
     et_reg = joblib.load(reg_path)
     et_bin = joblib.load(bin_path)
+
+    # Untuk prediksi 1 baris (1 siswa), single-thread jauh lebih cepat tanpa overhead worker joblib
+    if hasattr(et_reg, "n_jobs"):
+        et_reg.n_jobs = 1
+    if hasattr(et_bin, "n_jobs"):
+        et_bin.n_jobs = 1
+
+    # Warm-up kernel CPU/GPU sekali saat preload agar request pertama tidak lambat
+    with torch.inference_mode():
+        dummy = torch.zeros((1, 3, img_size, img_size), device=device)
+        models_s1[0](dummy)
 
     _CACHE = {
         "device": device,
@@ -274,6 +306,17 @@ def predict_motorik_siswa(
     if img_bgr is None:
         return _fallback_kosong(usia_bulan, tipe_tugas)
 
+    # Kecilkan foto beresolusi besar (mis. kamera HP 12MP) agar deteksi OpenCV & cropping cepat
+    h_raw, w_raw = img_bgr.shape[:2]
+    max_side = max(h_raw, w_raw)
+    if max_side > MAX_INPUT_SIDE:
+        scale = MAX_INPUT_SIDE / float(max_side)
+        img_bgr = cv2.resize(
+            img_bgr,
+            (max(1, int(round(w_raw * scale))), max(1, int(round(h_raw * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+
     # Bersihkan margin bayangan scanner tipis (2.5% tepi) agar aman untuk foto kamera/scan langsung
     h0, w0 = img_bgr.shape[:2]
     my, mx = int(h0 * 0.025), int(w0 * 0.025)
@@ -295,18 +338,27 @@ def predict_motorik_siswa(
     bundle = get_dl_models()
     device = bundle["device"]
     val_tf = bundle["val_transform"]
+    use_tta = os.getenv("MOTORIK_USE_TTA", "0").strip().lower() in ("1", "true", "yes")
 
-    box_probs, areas = [], []
-    with torch.no_grad():
-        for x0, y0, x1, y1 in boxes:
-            crop_pil = Image.fromarray(img_rgb[y0:y1, x0:x1])
-            batch = torch.stack([val_tf(v) for v in _buat_variasi_tta(crop_pil)]).to(device)
-            fold_preds = [
-                torch.softmax(m(batch), dim=1).mean(dim=0).cpu().numpy()
-                for m in bundle["models_s1"]
-            ]
-            box_probs.append(np.mean(fold_preds, axis=0))
-            areas.append((x1 - x0) * (y1 - y0))
+    tensors = []
+    areas = []
+    n_views = 5 if use_tta else 1
+    for x0, y0, x1, y1 in boxes:
+        crop_pil = Image.fromarray(img_rgb[y0:y1, x0:x1])
+        views = _buat_variasi_tta(crop_pil) if use_tta else [_siapkan_kotak_persegi(crop_pil)]
+        for v in views:
+            tensors.append(val_tf(v))
+        areas.append((x1 - x0) * (y1 - y0))
+
+    n_boxes = len(boxes)
+    full_batch = torch.stack(tensors).to(device)
+    with torch.inference_mode():
+        fold_probs = []
+        for m in bundle["models_s1"]:
+            probs = torch.softmax(m(full_batch), dim=1)
+            probs = probs.view(n_boxes, n_views, -1).mean(dim=1)
+            fold_probs.append(probs.cpu().numpy())
+        box_probs = np.mean(fold_probs, axis=0)
 
     w_area = np.array(areas, dtype=np.float32)
     w_area = w_area / w_area.sum()
