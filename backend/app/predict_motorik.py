@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Optional
 
 import cv2
+import joblib
 import numpy as np
 from PIL import Image, ImageOps
 import torch
@@ -18,38 +19,6 @@ LABEL_DESKRIPSI = {
     "BSH": "Berkembang Sesuai Harapan",
     "BSB": "Berkembang Sangat Baik",
 }
-
-
-class Tahap2MLPReg(nn.Module):
-    """MLP Regresi Tahap 2 (5 -> 12 -> 4) dengan output skor kontinu [1.0, 4.0]."""
-
-    def __init__(self, in_dim: int = 5, hidden_dim: int = 12):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Dropout(0.25),
-            nn.Linear(hidden_dim, 4),
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return 1.0 + 3.0 * torch.sigmoid(self.net(x))
-
-
-class Tahap2MLPBiner(nn.Module):
-    """MLP Klasifikasi Biner Tahap 2 (5 -> 12 -> 1) untuk status Ya/Tidak."""
-
-    def __init__(self, in_dim: int = 5, hidden_dim: int = 12):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Dropout(0.30),
-            nn.Linear(hidden_dim, 1),
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x).squeeze(-1)
 
 
 def _buat_model_mobilenetv2(num_classes: int = 3) -> nn.Module:
@@ -105,26 +74,27 @@ def _buat_variasi_tta(img_pil: Image.Image):
 
 
 def get_dl_models():
-    """Singleton loader untuk 5 fold MobileNetV2 + 2 MLP Tahap 2 + Scaler JSON."""
+    """Singleton loader untuk 5 fold MobileNetV2 (Tahap 1) + ExtraTrees 4 Fitur & Scaler (Tahap 2)."""
     global _CACHE
     if _CACHE is not None:
         return _CACHE
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    scaler_path = MODEL_DIR / "scaler_tahap2_solo.json"
-    reg_path = MODEL_DIR / "tahap2_mlp_reg_solo.pth"
-    bin_path = MODEL_DIR / "tahap2_mlp_biner_solo.pth"
     info_path = MODEL_DIR / "model_info_grayscale.json"
+    scaler_path = MODEL_DIR / "scaler_tahap2_4fitur.joblib"
+    reg_path = MODEL_DIR / "tahap2_et_reg_4fitur.joblib"
+    bin_path = MODEL_DIR / "tahap2_et_biner_4fitur.joblib"
+    meta_path = MODEL_DIR / "meta_tahap2_4fitur.json"
 
-    for req in (scaler_path, reg_path, bin_path, info_path):
+    for req in (info_path, scaler_path, reg_path, bin_path, meta_path):
         if not req.exists():
-            raise FileNotFoundError(f"Berkas model Pure DL tidak ditemukan: {req}")
+            raise FileNotFoundError(f"Berkas model Hybrid 4-Fitur tidak ditemukan: {req}")
 
-    with open(scaler_path, "r", encoding="utf-8") as f:
-        scaler_cfg = json.load(f)
     with open(info_path, "r", encoding="utf-8") as f:
         s1_info = json.load(f)
+    with open(meta_path, "r", encoding="utf-8") as f:
+        meta_cfg = json.load(f)
 
     img_size = int(s1_info.get("img_size", 224))
     val_transform = transforms.Compose([
@@ -145,24 +115,18 @@ def get_dl_models():
         m.eval()
         models_s1.append(m)
 
-    in_dim = len(scaler_cfg["fitur_kol"])
-    m_reg = Tahap2MLPReg(in_dim=in_dim, hidden_dim=int(scaler_cfg.get("reg_hidden_dim", 12))).to(device)
-    m_reg.load_state_dict(torch.load(reg_path, map_location=device, weights_only=True))
-    m_reg.eval()
-
-    m_bin = Tahap2MLPBiner(in_dim=in_dim, hidden_dim=int(scaler_cfg.get("bin_hidden_dim", 12))).to(device)
-    m_bin.load_state_dict(torch.load(bin_path, map_location=device, weights_only=True))
-    m_bin.eval()
+    scaler_4 = joblib.load(scaler_path)
+    et_reg = joblib.load(reg_path)
+    et_bin = joblib.load(bin_path)
 
     _CACHE = {
         "device": device,
         "val_transform": val_transform,
         "models_s1": models_s1,
-        "m_reg": m_reg,
-        "m_bin": m_bin,
-        "scaler_mean": np.array(scaler_cfg["scaler_mean"], dtype=np.float32),
-        "scaler_scale": np.array(scaler_cfg["scaler_scale"], dtype=np.float32),
-        "aspek_nama": scaler_cfg.get("aspek_nama", ["Pegangan", "Tekanan", "Koordinasi", "Kelancaran Garis"]),
+        "scaler_4": scaler_4,
+        "et_reg": et_reg,
+        "et_bin": et_bin,
+        "aspek_nama": meta_cfg.get("aspek_nama", ["Pegangan", "Tekanan", "Koordinasi", "Kelancaran Garis"]),
     }
     return _CACHE
 
@@ -246,15 +210,21 @@ def _deteksi_kotak_goresan(img_bgr: np.ndarray, max_boxes: int = 8):
     return [(b[0], b[1], b[2], b[3]) for b in terpilih], ink_ratio
 
 
-def _resolve_task_type(tipe_tugas: Optional[str]) -> tuple[str, float]:
-    tugas_str = str(tipe_tugas or "Lembar Kerja Tulisan").strip()
-    is_tugas_gambar = 1.0 if tugas_str.lower() in ("aktivitas gambar", "gambar", "1", "true") else 0.0
-    label_tugas = "Aktivitas Gambar" if is_tugas_gambar == 1.0 else "Lembar Kerja Tulisan"
-    return label_tugas, is_tugas_gambar
+def _format_task_label(prob_page: Optional[np.ndarray], tipe_tugas: Optional[str]) -> tuple[str, float]:
+    """Pertahankan label kompatibel tanpa memasukkan tipe_tugas ke fitur model."""
+    if isinstance(tipe_tugas, str) and tipe_tugas.strip():
+        clean = tipe_tugas.strip()
+        is_img = 1.0 if clean.lower() in ("aktivitas gambar", "gambar", "1", "true") else 0.0
+        return clean, is_img
+    if prob_page is not None:
+        idx_dom = int(np.argmax(prob_page))
+        dom_names = ("Coretan", "Gambar", "Tulisan")
+        return f"Terdeteksi: {dom_names[idx_dom]}", 1.0 if idx_dom == 1 else 0.0
+    return "Terdeteksi: Tidak Ada Goresan", 0.0
 
 
-def _fallback_kosong(usia_bulan: float = 45.0, tipe_tugas: Optional[str] = "Lembar Kerja Tulisan"):
-    label_tugas, is_tugas_gambar = _resolve_task_type(tipe_tugas)
+def _fallback_kosong(usia_bulan: float = 45.0, tipe_tugas: Optional[str] = None):
+    label_tugas, is_tugas_gambar = _format_task_label(None, tipe_tugas)
     return {
         "kesimpulan": "Belum Sesuai [Tidak]",
         "status": "Coretan Tidak Terdeteksi",
@@ -292,13 +262,13 @@ def _fallback_kosong(usia_bulan: float = 45.0, tipe_tugas: Optional[str] = "Lemb
 def predict_motorik_siswa(
     image_bytes: bytes,
     usia_bulan: float = 45.0,
-    tipe_tugas: Optional[str] = "Lembar Kerja Tulisan",
+    tipe_tugas: Optional[str] = None,
 ):
     """
-    Inferensi 3 Model Pure Deep Learning:
+    Inferensi Hybrid 4 Fitur:
     1. Tahap 1: MobileNetV2 Grayscale + TTA (5-Fold Ensemble) -> [p_coretan, p_gambar, p_tulisan]
-    2. Tahap 2 Regresi: Tahap2MLPReg (5 -> 12 -> 4) -> 4 skor (BB/MB/BSH/BSB)
-    3. Tahap 2 Biner: Tahap2MLPBiner (5 -> 12 -> 1) -> status Ya/Tidak
+    2. Tahap 2 Regresi: ExtraTreesRegressor Tuned (4 fitur) -> 4 skor (BB/MB/BSH/BSB)
+    3. Tahap 2 Biner: ExtraTreesClassifier (4 fitur) + Pengaman (rerata_skor >= 2.50) -> Ya/Tidak
     """
     img_bgr = _decode_image_to_bgr(image_bytes)
     if img_bgr is None:
@@ -343,22 +313,16 @@ def predict_motorik_siswa(
     prob_page = (np.array(box_probs, dtype=np.float32) * w_area[:, None]).sum(axis=0)
 
     usia_val = float(usia_bulan) if usia_bulan and usia_bulan > 0 else 45.0
-    label_tugas, is_tugas_gambar = _resolve_task_type(tipe_tugas)
-
-    fitur_5 = np.array([[
+    fitur_4 = np.array([[
         float(prob_page[0]),
         float(prob_page[1]),
         float(prob_page[2]),
         usia_val,
-        is_tugas_gambar,
     ]], dtype=np.float32)
 
-    x_std = (fitur_5 - bundle["scaler_mean"]) / bundle["scaler_scale"]
-    x_t = torch.tensor(x_std, dtype=torch.float32, device=device)
-
-    with torch.no_grad():
-        skor_4 = bundle["m_reg"](x_t).cpu().numpy()[0]
-        prob_tidak = float(torch.sigmoid(bundle["m_bin"](x_t)).cpu().item())
+    x_std = bundle["scaler_4"].transform(fitur_4)
+    skor_4 = np.clip(bundle["et_reg"].predict(x_std)[0], 1.0, 4.0)
+    prob_tidak = float(bundle["et_bin"].predict_proba(x_std)[0, 1])
 
     p_coretan = round(float(prob_page[0]) * 100.0, 1)
     p_gambar = round(float(prob_page[1]) * 100.0, 1)
@@ -377,8 +341,14 @@ def predict_motorik_siswa(
 
     rerata_skor = float(np.mean(skor_4))
     kat_umum = _angka_ke_label(rerata_skor)
-    is_ya = prob_tidak < 0.5
-    conf_pct = round((1.0 - prob_tidak if is_ya else prob_tidak) * 100.0, 1)
+    is_ya = (prob_tidak < 0.5) and (rerata_skor >= 2.50)
+    if is_ya:
+        conf_pct = round((1.0 - prob_tidak) * 100.0, 1)
+    else:
+        prob_tidak_eff = prob_tidak if prob_tidak >= 0.5 else min(0.95, 0.5 + (2.50 - rerata_skor) * 0.25)
+        conf_pct = round(prob_tidak_eff * 100.0, 1)
+
+    label_tugas, is_tugas_gambar = _format_task_label(prob_page, tipe_tugas)
 
     alasan_goresan = (
         f"Komposisi goresan terdeteksi: Tulisan {p_tulisan}%, "
