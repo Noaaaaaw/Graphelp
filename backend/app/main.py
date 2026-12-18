@@ -1,4 +1,5 @@
 import os
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, date, timedelta, timezone
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from . import auth, models
 from .database import Base, SessionLocal, engine
+from .predict_motorik import get_dl_models
 from .routers import assessments, classes, legacy, parent, students
 from .services.assessment_service import UPLOAD_DIR, generate_unique_invitation_code
 
@@ -92,6 +94,14 @@ def ensure_classroom_schema():
             db.commit()
 
 
+def _preload_ai_background():
+    try:
+        get_dl_models()
+        print("Motorik AI models preloaded successfully.")
+    except Exception as e:
+        print(f"Warning: Could not preload Motorik AI models on startup: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
@@ -99,6 +109,7 @@ async def lifespan(app: FastAPI):
         print("Database tables verified/created successfully.")
     except Exception as e:
         print(f"Warning: Could not connect to database on startup: {e}")
+    threading.Thread(target=_preload_ai_background, daemon=True).start()
     yield
 
 
