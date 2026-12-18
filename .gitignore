@@ -40,6 +40,7 @@ GEMINI.md
 .claude*
 MEMORY.md
 PANDUAN_*.md
+KONTEKS_*.md
 
 # Datasets
 dataset/
