@@ -29,7 +29,7 @@ function TrashIcon() {
     );
 }
 
-const HandwritingCanvas = forwardRef(function HandwritingCanvas({ onChangeHasDrawn, className = "" }, ref) {
+const HandwritingCanvas = forwardRef(function HandwritingCanvas({ onChangeHasDrawn, className = "", height = 420 }, ref) {
     const { t } = useTranslation();
     const containerRef = useRef(null);
     const canvasRef = useRef(null);
@@ -167,6 +167,7 @@ const HandwritingCanvas = forwardRef(function HandwritingCanvas({ onChangeHasDra
             <div
                 className={`signature-pad gc-modal-signature-pad ${isActiveDrawing ? "active-drawing" : ""}`}
                 ref={containerRef}
+                style={{ height }}
             >
                 <canvas
                     ref={canvasRef}

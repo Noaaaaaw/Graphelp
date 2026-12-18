@@ -40,6 +40,7 @@ GEMINI.md
 .claude*
 MEMORY.md
 PANDUAN_*.md
+KONTEKS_*.md
 
 # Datasets
 dataset/
@@ -48,6 +49,7 @@ dataset/
 *.ipynb
 *.joblib
 !backend/ml_models/model_baseline_4_fitur_bagian3.joblib
+!backend/ml_models/pure_dl/*.joblib
 backend/ml_models/model_kesimpulan_motorik.joblib
 
 backend/uploads/

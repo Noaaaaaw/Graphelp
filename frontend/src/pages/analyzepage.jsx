@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authFetch, extractErrorMessage } from "../config/api";
 import HandwritingCanvas from "../components/HandwritingCanvas";
+import LoadingResult from "../components/LoadingResult";
 
 function CloudUploadIcon() {
     return (
@@ -365,7 +366,7 @@ function fileToDataUrl(file) {
     });
 }
 
-function AnalysisContextControls({ usiaBulan, setUsiaBulan, tipeTugas, setTipeTugas, t, idPrefix }) {
+function AnalysisContextControls({ usiaBulan, setUsiaBulan, t, idPrefix }) {
     return (
         <div className="analyze-context-grid">
             <div className="analyze-context-field">
@@ -389,26 +390,6 @@ function AnalysisContextControls({ usiaBulan, setUsiaBulan, tipeTugas, setTipeTu
                 />
                 <span className="analyze-context-hint">{t("analyze.ageHint")}</span>
             </div>
-
-            <div className="analyze-context-field">
-                <label>{t("analyze.taskTypeLabel")}</label>
-                <div className="analyze-task-pills" role="group" aria-label={t("analyze.taskTypeLabel")}>
-                    <button
-                        type="button"
-                        className={`analyze-task-pill ${tipeTugas === "Lembar Kerja Tulisan" ? "active" : ""}`}
-                        onClick={() => setTipeTugas("Lembar Kerja Tulisan")}
-                    >
-                        {t("analyze.taskTypeWriting")}
-                    </button>
-                    <button
-                        type="button"
-                        className={`analyze-task-pill ${tipeTugas === "Aktivitas Gambar" ? "active" : ""}`}
-                        onClick={() => setTipeTugas("Aktivitas Gambar")}
-                    >
-                        {t("analyze.taskTypeDrawing")}
-                    </button>
-                </div>
-            </div>
         </div>
     );
 }
@@ -420,7 +401,6 @@ function AnalyzePage() {
     const [fileName, setFileName] = useState("");
     const [fileObj, setFileObj] = useState(null);
     const [usiaBulan, setUsiaBulan] = useState("45");
-    const [tipeTugas, setTipeTugas] = useState("Lembar Kerja Tulisan");
     const [isLoading, setIsLoading] = useState(false);
     const [hasDrawn, setHasDrawn] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
@@ -463,7 +443,6 @@ function AnalyzePage() {
         formData.append("student_names", "Anda");
         formData.append("ages", String(validAge));
         formData.append("genders", "L");
-        formData.append("task_type", tipeTugas);
         formData.append("handwriting_images", file);
 
         try {
@@ -527,6 +506,14 @@ function AnalyzePage() {
 
     return (
         <main className="analyze-page">
+             <LoadingResult
+                 visible={isLoading}
+                 messages={[
+                    t("analyze.loading.step1", "Reading the handwriting…"),
+                    t("analyze.loading.step2", "Checking stroke and spacing…"),
+                    t("analyze.loading.step3", "Putting the results together…"),
+                ]}
+            />
             {/* Hero */}
             <section className="analyze-hero">
                 {/* starfield */}
@@ -639,8 +626,6 @@ function AnalyzePage() {
                                 <AnalysisContextControls
                                     usiaBulan={usiaBulan}
                                     setUsiaBulan={setUsiaBulan}
-                                    tipeTugas={tipeTugas}
-                                    setTipeTugas={setTipeTugas}
                                     t={t}
                                     idPrefix="foto"
                                 />
@@ -662,8 +647,6 @@ function AnalyzePage() {
                                 <AnalysisContextControls
                                     usiaBulan={usiaBulan}
                                     setUsiaBulan={setUsiaBulan}
-                                    tipeTugas={tipeTugas}
-                                    setTipeTugas={setTipeTugas}
                                     t={t}
                                     idPrefix="manual"
                                 />
@@ -727,8 +710,6 @@ function AnalyzePage() {
                                         <AnalysisContextControls
                                             usiaBulan={usiaBulan}
                                             setUsiaBulan={setUsiaBulan}
-                                            tipeTugas={tipeTugas}
-                                            setTipeTugas={setTipeTugas}
                                             t={t}
                                             idPrefix="kamera"
                                         />

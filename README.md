@@ -1,55 +1,33 @@
 # Graphelp
 
-Graphelp adalah aplikasi web untuk **memantau perkembangan kemampuan motorik halus anak PAUD** berdasarkan foto lembar kerja (menulis dan menggambar). Guru mengelola kelas dan siswa, mengunggah lembar kerja, lalu sistem menilai kematangan motorik halus dengan bantuan AI. Orang tua dapat memantau perkembangan anak melalui akun publik. Aplikasi terdiri atas frontend React dan backend FastAPI.
+Graphelp adalah aplikasi web berbasis kecerdasan buatan untuk **memantau dan menilai perkembangan motorik halus anak usia PAUD (24–96 bulan)** berdasarkan citra lembar kerja menulis dan menggambar. Guru mengelola kelas dan siswa, mengunggah foto atau menggunakan kanvas tulis langsung (mendukung *drawing tablet* / pena stylus), lalu sistem memprediksi capaian motorik halus anak. Orang tua dapat memantau perkembangan anaknya secara berkala menggunakan Kode Anak unik.
 
-> Hasil penilaian adalah keluaran model sebagai informasi pendukung. Hasil ini bukan diagnosis profesional.
+> Hasil penilaian yang ditampilkan merupakan keluaran model AI sebagai informasi pendukung skrining awal, bukan pengganti diagnosis klinis atau profesional.
 
-## Fitur
+---
 
-**Akun**
-- Registrasi dengan OTP email, login (JWT), lupa dan reset password.
-- Dua peran: **Guru** (`guru`) dan **Publik/Orang Tua** (`public`).
+## Fitur Utama
 
-**Guru**
-- Kelola kelas (nama kelas, tahun ajaran): buat, ubah, hapus.
-- Kelola siswa per kelas (nama, nomor absen, tanggal lahir, jenis kelamin). Usia dihitung otomatis dalam bulan.
-- Penilaian motorik halus dari foto lembar kerja, dengan catatan observasi guru.
-- Hasil berupa kategori BB / MB / BSH / BSB, tingkat keyakinan AI, kesimpulan menulis dan menggambar, indikator klinis, serta rekomendasi stimulasi.
-- Penilaian berkala dengan status perkembangan (Meningkat / Stabil / Menurun), grafik time-series, dan cetak laporan PDF.
-- Pengingat asesmen ulang (bawaan 30 hari, bisa diatur 1–365 hari).
-- Kode Anak unik (`GRH-XXXXXX`) per siswa untuk dibagikan ke orang tua.
+- **Autentikasi & Keamanan Akun:** Registrasi dan reset password dengan verifikasi OTP email kriptografis (berlaku 10 menit, maks 5 percobaan), login JWT Bearer (`HS256`), serta pemisahan peran **Guru** (`guru`) dan **Orang Tua / Publik** (`public`).
+- **Manajemen Kelas & Siswa (Guru):** Kelola kelas per tahun ajaran, kelola data siswa (usia bulan dihitung otomatis), dan pembuatan Kode Anak unik (`GRH-XXXXXX`) otomatis untuk orang tua.
+- **Asesmen Motorik Halus Multi-Input:** Mendukung **Unggah Foto** (`JPG`/`JPEG`/`PNG`/`WEBP`, maks 5 MB) maupun **Tulis Langsung di Kanvas** (`HandwritingCanvas.jsx` — mendukung mouse, layar sentuh, dan *drawing tablet* seperti XP-Pen), dilengkapi deteksi jenis goresan otomatis dan catatan observasi guru.
+- **Hasil & Grafik Perkembangan Berkala:** Kategori capaian PAUD (**BB / MB / BSH / BSB**), skor 4 indikator motorik halus, status perkembangan antarperiode (*Asesmen Awal*, *Meningkat*, *Stabil*, *Menurun*), grafik *time-series* (garis & batang), pengingat evaluasi otomatis (siklus bawaan 30 hari, dapat diatur 1–365 hari), serta cetak/unduh laporan **PDF**.
+- **Portal Pemantauan Orang Tua:** Klaim satu atau lebih anak menggunakan Kode Anak (`GRH-XXXXXX`), pantau grafik perkembangan bulanan, lihat saran stimulasi di rumah, dan cetak laporan PDF.
+- **Dwibahasa:** Mendukung Bahasa Indonesia dan Bahasa Inggris (`react-i18next`).
 
-**Orang Tua / Publik**
-- Menghubungkan satu atau lebih anak dengan Kode Anak dari guru.
-- Melihat grafik perkembangan, riwayat penilaian, dan rekomendasi stimulasi.
+---
 
 ## Teknologi
 
 | Bagian | Teknologi |
-| --- | --- |
-| Frontend | React 19, Vite, React Router 7, react-i18next (Indonesia / Inggris) |
-| Backend | FastAPI, Uvicorn, SQLAlchemy, Pydantic |
-| AI penilaian motorik | OpenCV (4 fitur biomekanik), joblib model (`model_baseline_4_fitur_bagian3.joblib`) |
-| Database | SQLite (lokal), PostgreSQL (server, via `psycopg2-binary`) |
-| Autentikasi | JWT Bearer, Passlib (`pbkdf2_sha256`/`bcrypt`), OTP SMTP Gmail |
+|---|---|
+| **Frontend** | React 19, Vite 8, React Router 7, `react-i18next` (ID / EN) |
+| **Backend** | FastAPI (modular `routers/` & `services/`), Uvicorn, SQLAlchemy 2.0, Pydantic v2 |
+| **Sistem Cerdas (AI)** | OpenCV (deteksi ROI goresan) + Hybrid `pure_dl` (Ensemble PyTorch MobileNetV2 Grayscale 5-Fold Tahap 1 + ExtraTrees 4 Fitur `joblib` Tahap 2) |
+| **Database** | **SQLite** (pengembangan lokal) & **MySQL** via `pymysql` (`utf8mb4`, produksi server VPS) |
+| **Autentikasi & Email** | JWT Bearer (`PyJWT`), `Passlib` (`pbkdf2_sha256` / `bcrypt`), Gmail SMTP SSL (port 465) |
 
-## Arsitektur
-
-```text
-Browser
-  └─ Frontend React (Vite)
-       └─ REST + Bearer JWT ─► Backend FastAPI (app/main.py)
-                                 ├─ auth.py            JWT, peran, OTP
-                                 ├─ predict_motorik.py OpenCV + model joblib
-                                 ├─ SQLAlchemy ─► SQLite / PostgreSQL
-                                 ├─ uploads/handwriting (foto lembar kerja)
-                                 └─ SMTP Gmail (OTP)
-```
-
-- Semua endpoint tersedia di path biasa dan di path berawalan `/graphelp`.
-- Jika folder `frontend/dist` ada, FastAPI melayani SPA di `/` dan `/graphelp/`.
-- Tabel database dibuat dan dimigrasi otomatis saat backend start.
-- Akses dibatasi per kepemilikan: guru hanya mengakses kelas dan siswa miliknya, orang tua hanya mengakses anak yang sudah dihubungkan.
+---
 
 ## Struktur Proyek
 
@@ -57,126 +35,74 @@ Browser
 Graphelp/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py             # Endpoint, logika bisnis, migrasi skema, serving SPA
-│   │   ├── auth.py             # JWT, peran, OTP
-│   │   ├── database.py         # Engine dan sesi SQLAlchemy
-│   │   ├── models.py           # Model tabel
-│   │   ├── schemas.py          # Validasi Pydantic
-│   │   ├── utils.py            # Pembuat dan pengirim OTP email
-│   │   ├── predict_motorik.py  # Penilaian motorik halus
-│   │   └── predict.py          # Model lama (Enneagram), tidak dipakai alur utama
-│   ├── ml_models/              # File model
-│   ├── uploads/handwriting/    # Foto yang diunggah (dibuat otomatis)
-│   ├── train_and_save_model.py # Skrip pelatihan model
-│   └── .env                    # Konfigurasi rahasia (tidak di-commit)
+│   │   ├── main.py                        # Entry point FastAPI, migrasi skema non-destruktif, SPA serving
+│   │   ├── auth.py                        # JWT, hashing password, endpoint login/register/OTP
+│   │   ├── database.py                    # Engine SQLAlchemy (SQLite lokal & MySQL VPS)
+│   │   ├── dependencies.py                # Dependency injection auth, RBAC guru, & ownership check
+│   │   ├── models.py                      # 7 tabel ORM SQLAlchemy
+│   │   ├── schemas.py                     # Validasi input/output Pydantic v2
+│   │   ├── utils.py                       # Generator OTP kriptografis & pengirim email SMTP
+│   │   ├── predict_motorik.py             # Pipeline AI motorik halus 2 tahap (OpenCV + PyTorch)
+│   │   ├── routers/                       # classes, students, assessments, parent, legacy
+│   │   └── services/assessment_service.py # Validasi gambar, kode GRH-XXXXXX, delta_status, pengingat
+│   ├── ml_models/pure_dl/                 # Bobot MobileNetV2 5-Fold & MLP Tahap 2
+│   ├── tests/                             # Unit & integration test (pytest)
+│   └── uploads/handwriting/               # Penyimpanan foto lembar kerja (dibuat otomatis)
 ├── frontend/src/
-│   ├── pages/                  # Halaman utama (kelas, siswa, laporan, monitoring)
-│   ├── Auth/                   # Login, registrasi, OTP, lupa dan reset password
-│   ├── components/             # Layout, Header, Navbar, Toast, tampilan hasil
-│   ├── config/api.js           # Base URL API dan authFetch
-│   ├── i18n/                   # id.json, en.json
-│   └── utils/printAssessment.js
+│   ├── Auth/                              # Halaman Login, Register, OTP, Lupa & Reset Password
+│   ├── pages/                             # Halaman Kelas, Siswa, Progres, Portal Orang Tua, Analisis
+│   ├── components/                        # Layout, Header, Navbar, HandwritingCanvas, Toast, Grafik
+│   ├── config/api.js                      # Base URL API dinamis & helper authFetch
+│   ├── i18n/                              # Kamus bahasa id.json & en.json
+│   ├── style/                             # Stylesheet & design tokens Academic Clean Navy-Teal
+│   └── utils/printAssessment.js           # Utilitas cetak laporan PDF
+├── ARCHITECTURE.md                        # Dokumentasi arsitektur & skema database
+├── FEATURES.md                            # Daftar lengkap fitur sistem
+├── GUIDE.md                               # Panduan instalasi developer & deployment VPS
+├── guidebook.md                           # Buku panduan pengguna (Guru & Orang Tua) & teknis
 ├── requirements.txt
-├── pyproject.toml
-└── package.json                # Skrip `npm run dev`
+└── package.json
 ```
 
-## Prasyarat
+---
 
-- Python 3.13 atau lebih baru.
-- Node.js dan npm.
-- File model di `backend/ml_models/`: `model_baseline_4_fitur_bagian3.joblib` (dan `best_enneagram_model.pth`, karena `predict.py` memuatnya saat di-import).
-- Akun Gmail dengan App Password untuk OTP.
-- **Catatan GPU:** `requirements.txt` memakai `torch` CPU-only. Untuk CUDA, pasang PyTorch sesuai panduan di pytorch.org.
+## Memulai Cepat (Development Lokal)
 
-## Konfigurasi
-
-Buat `backend/.env`. Jangan pernah meng-commit file ini.
-
-| Variabel | Fungsi | Catatan |
-| --- | --- | --- |
-| `DATABASE_URL` | URL koneksi SQLAlchemy | Kosong: memakai `backend/graphelp.db` (SQLite). Server: `postgresql://<user>:<password>@<host>:<port>/<db>` |
-| `SMTP_EMAIL` | Akun Gmail pengirim OTP | Wajib |
-| `SMTP_PASSWORD` | App Password Gmail | Wajib |
-| `JWT_SECRET_KEY` | Kunci tanda tangan JWT | **Wajib diganti di production** |
-| `JWT_ALGORITHM` | Algoritma JWT | Bawaan `HS256` |
-| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Masa berlaku token | Bawaan `1440` |
-
-Frontend (opsional): `VITE_API_URL` untuk mengganti base URL API. Bawaan: development `http://localhost:8000`, build production `/graphelp`.
-
-## Instalasi
-
-```powershell
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-
-npm install
-cd frontend
-npm install
-cd ..
-```
-
-> `requirements.txt` belum mencantumkan `opencv-python`, `joblib`, `scikit-learn` dan `PyJWT`. Jika muncul `ModuleNotFoundError`, pasang manual: `pip install opencv-python joblib scikit-learn PyJWT`.
-
-## Menjalankan (Development)
-
-Dari root:
-
-```powershell
-npm run dev
-```
-
-Backend berjalan di `http://localhost:8000` (dokumentasi API di `/docs`), frontend Vite di `http://localhost:5173`. Bisa juga dijalankan terpisah:
-
-```powershell
-# Terminal 1
-cd backend
-..\venv\Scripts\python.exe -m uvicorn app.main:app --reload
-
-# Terminal 2
-cd frontend
-npm run dev
-```
-
-## Menjalankan (Production)
-
-1. Isi `backend/.env` (PostgreSQL, `JWT_SECRET_KEY` kuat, SMTP).
-2. Build frontend: `cd frontend && npm run build`.
-3. Jalankan backend tanpa `--reload`:
+1. **Siapkan environment Python & paket Node.js (membutuhkan Node.js 20+):**
    ```powershell
-   cd backend
-   ..\venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+
+   npm install
+   cd frontend
+   npm install
+   cd ..
    ```
-4. Buka `http://<host>:8000/` atau `http://<host>:8000/graphelp/`.
 
-Sebelum go-live:
-- Halaman Login, Registrasi, Verifikasi OTP, Lupa Password dan Reset Password masih memakai URL `http://localhost:8000` yang tertulis langsung. Ganti ke `getApiUrl()` di `config/api.js`.
-- Batasi CORS (saat ini `allow_origins=["*"]`).
-- Pastikan folder `backend/uploads/` bisa ditulis dan file `.db` tidak ikut ter-deploy.
+2. **Buat file `backend/.env`:**
+   ```env
+   DATABASE_URL=sqlite:///./graphelp.db
+   SMTP_EMAIL=email_anda@gmail.com
+   SMTP_PASSWORD=app_password_gmail
+   JWT_SECRET_KEY=isi_secret_key_acak_minimal_32_karakter
+   JWT_ALGORITHM=HS256
+   JWT_ACCESS_TOKEN_EXPIRE_MINUTES=1440
+   ```
+   *(Untuk server produksi/VPS dengan **MySQL**, gunakan `DATABASE_URL=mysql+pymysql://<user>:<password>@127.0.0.1:3306/<nama_db>`.)*
 
-## Endpoint Utama
+3. **Jalankan aplikasi:**
+   ```powershell
+   npm run dev
+   ```
+   - Frontend: `http://localhost:5173`
+   - Backend API & Swagger UI: `http://localhost:8000/docs`
 
-| Kelompok | Endpoint |
-| --- | --- |
-| Auth | `POST /send-otp-register`, `/register-with-otp?otp=`, `/login`, `/forgot-password/send-otp`, `/forgot-password/reset` |
-| Kelas (guru) | `GET/POST /classes`, `PUT/DELETE /classes/{id}` |
-| Siswa (guru) | `GET/POST /classes/{id}/students`, `PUT/DELETE /students/{id}`, `PUT /students/{id}/schedule`, `GET /students/{id}/progress`, `GET /reminders` |
-| Asesmen (guru) | `POST/GET /students/{id}/assessments` (field `image`, opsional `teacher_notes`) |
-| Orang tua | `POST /parent/children/claim`, `GET /parent/children`, `GET /parent/children/{id}/progress`, `DELETE /parent/children/{id}` |
+---
 
-Aturan penilaian: usia siswa harus 24–96 bulan, format gambar JPG/JPEG/PNG/WEBP, ukuran maksimal 5 MB.
+## Dokumentasi Lengkap
 
-## Panduan Singkat Pengguna
-
-**Guru:** Daftar dengan peran **Guru** (isi Nama Sekolah, Email Sekolah, NUPTK/NIP) dan verifikasi OTP, lalu masuk. Buka menu **Siswa**, klik **+ Buat Kelas Baru**, masuk ke kelas, lalu **+ Tambah Siswa**. Klik **Mulai Penilaian**, unggah foto lembar kerja, lalu **Proses Penilaian**. Gunakan **Grafik & Riwayat** untuk melihat perkembangan dan mengatur jadwal pengingat. Bagikan **Kode Anak** ke orang tua dengan tombol **Salin**.
-
-**Orang Tua:** Daftar dengan peran **Publik** dan masuk. Buka menu **Monitoring**, klik **+ Masukkan Kode Anak**, isi kode dari guru, lalu **Hubungkan Anak**. Klik **Lihat Laporan** untuk melihat perkembangan anak.
-
-## Catatan Implementasi
-
-- Menu **Analisis** (`/analyze`) dan halaman hasilnya masih ada di antarmuka. Menu itu memakai model lama (Enneagram, `predict.py`) dan bukan bagian dari fitur resmi penilaian motorik halus.
-- Halaman **Riwayat** (`/history`) menampilkan sesi dari `/analyze-handwriting`. Riwayat penilaian per siswa ada di **Grafik & Riwayat**.
-- `pages/StudentPage.jsx` ada di repositori tetapi tidak terdaftar di router.
-- OTP disimpan di memori proses, sehingga hilang saat server restart dan belum punya masa kedaluwarsa.
-- Typo `graphhelp`/`Graphhelp` masih ada di `pyproject.toml` dan subjek email di `utils.py`. Nama yang benar adalah `Graphelp`.
+- **[ARCHITECTURE.md](./ARCHITECTURE.md)** — Detail arsitektur modular, alur pipeline AI 2 tahap (`pure_dl`), dan ERD 7 tabel database.
+- **[FEATURES.md](./FEATURES.md)** — Daftar fitur lengkap per peran pengguna dan metode input.
+- **[GUIDE.md](./GUIDE.md)** — Panduan instalasi lokal, pengujian `pytest`, dan deployment produksi MySQL di server VPS.
+- **[guidebook.md](./guidebook.md)** — Panduan pemakaian aplikasi langkah demi langkah untuk Guru dan Orang Tua.

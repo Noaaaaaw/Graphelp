@@ -59,7 +59,7 @@ def analyze_handwriting(
         clean_task_type = (
             task_type.strip()
             if isinstance(task_type, str) and task_type.strip()
-            else "Lembar Kerja Tulisan"
+            else None
         )
         try:
             result = predict_motorik_siswa(
