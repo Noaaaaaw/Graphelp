@@ -6,6 +6,7 @@ from ..dependencies import DBDep, GuruDep, OwnedClassDep, OwnedStudentDep
 from ..services.assessment_service import (
     build_student_progress_payload,
     count_due_students,
+    delete_handwriting_file,
     format_student_dict,
     generate_unique_invitation_code,
 )
@@ -91,8 +92,11 @@ def delete_student(
     student: OwnedStudentDep,
     db: DBDep,
 ):
+    file_paths = [a.image_path for a in (student.assessments or []) if a.image_path]
     db.delete(student)
     db.commit()
+    for path in file_paths:
+        delete_handwriting_file(path)
     return {"message": "Data siswa beserta riwayat asesmennya berhasil dihapus."}
 
 

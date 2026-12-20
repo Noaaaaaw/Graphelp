@@ -5,7 +5,11 @@ from sqlalchemy.orm import selectinload
 
 from .. import models, schemas
 from ..dependencies import DBDep, GuruDep, OwnedClassDep
-from ..services.assessment_service import count_due_students, format_student_dict
+from ..services.assessment_service import (
+    count_due_students,
+    delete_handwriting_file,
+    format_student_dict,
+)
 
 router = APIRouter(tags=["classes"])
 
@@ -94,8 +98,16 @@ def delete_class(
     cls: OwnedClassDep,
     db: DBDep,
 ):
+    file_paths = [
+        a.image_path
+        for st in (cls.students or [])
+        for a in (st.assessments or [])
+        if a.image_path
+    ]
     db.delete(cls)
     db.commit()
+    for path in file_paths:
+        delete_handwriting_file(path)
     return {"message": "Kelas beserta seluruh data siswa dan asesmennya berhasil dihapus."}
 
 

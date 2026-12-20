@@ -1,24 +1,39 @@
 # Python-generated files
 __pycache__/
 *.py[oc]
+.pytest_cache/
 build/
 dist/
 wheels/
 *.egg-info
 
 # Virtual environments
+.venv/
 .venv
+venv/
+venv
+
+# Personal IDE / Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
 
 # Node
 node_modules/
 
 # Env & database
+.env
+*.env.local
 backend/.env
+!backend/.env.example
 *.db
 backend/*.db
 datavps.md
 
-# Deployment & Server Config Notes (Do Not Push)
+# Personal / Local Notes & Deployment Docs (Do Not Push)
+docs/
 [Dd]eployment*.md
 [Dd]eploy*.md
 auto_vps.md

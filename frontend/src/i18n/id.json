@@ -18,9 +18,9 @@
   "home": {
     "start": "Mulai Analisis",
     "aboutTitle": "Tentang Graphelp?",
-    "aboutP1": "Graphelp adalah aplikasi berbasis AI yang dirancang untuk menganalisis tulisan tangan dari gambar yang diunggah oleh pengguna. Sistem ini menggunakan Kecerdasan Buatan untuk menghasilkan analisis secara otomatis dan mudah dipahami.",
-    "aboutP2": "Kami percaya bahwa setiap orang berhak memahami dirinya lebih baik dengan bantuan teknologi.",
-    "quote": "Graphelp merupakan platform berbasis Kecerdasan Buatan yang membantu menganalisis tulisan tangan secara cepat, mudah, dan efisien melalui teknologi pengenalan pola tulisan tangan.",
+    "aboutP1": "Graphelp adalah aplikasi web berbasis AI yang dirancang untuk memantau dan menilai perkembangan motorik halus anak usia dini (PAUD) melalui lembar kerja menulis dan menggambar. Sistem menyajikan hasil skrining terstruktur yang mudah dipahami oleh guru dan orang tua.",
+    "aboutP2": "Kami percaya setiap anak berhak mendapatkan pendampingan tumbuh kembang yang tepat waktu dengan dukungan teknologi.",
+    "quote": "Graphelp merupakan platform berbasis Kecerdasan Buatan yang membantu guru dan orang tua memantau perkembangan motorik halus anak PAUD secara berkala, jelas, dan efektif.",
     "stats": {
       "accuracy": "Akurasi",
       "online": "Online",

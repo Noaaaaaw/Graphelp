@@ -113,11 +113,34 @@ async def lifespan(app: FastAPI):
     yield
 
 
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://lab1.trisakti.ac.id",
+]
+
+
+def parse_cors_origins(raw: str) -> list[str]:
+    origins: list[str] = []
+    for part in (raw or "").split(","):
+        cleaned = part.strip().rstrip("/")
+        if cleaned and cleaned != "*" and cleaned not in origins:
+            origins.append(cleaned)
+    return origins
+
+
+ALLOWED_CORS_ORIGINS = parse_cors_origins(os.getenv("CORS_ORIGINS", "")) or list(DEFAULT_CORS_ORIGINS)
+
+
 app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
