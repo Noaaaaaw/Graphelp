@@ -1,28 +1,119 @@
 import os
-import json
-import uuid
-from typing import List, Optional
-from datetime import datetime
-from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException
-from fastapi.responses import FileResponse
+import threading
+from contextlib import asynccontextmanager
+from datetime import datetime, date, timedelta, timezone
+
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.orm import Session
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import selectinload
 
-from . import auth, models, schemas
-from .database import Base, engine, get_db
-from .predict import predict_image
-from .predict_motorik import predict_motorik_siswa
+from . import auth, models
+from .database import Base, SessionLocal, engine
+from .predict_motorik import get_dl_models
+from .routers import assessments, classes, legacy, parent, students
+from .services.assessment_service import UPLOAD_DIR, generate_unique_invitation_code
 
-app = FastAPI()
 
-@app.on_event("startup")
-def on_startup():
+def _ensure_index(conn, inspector, table_name: str, index_name: str, columns: list[str]):
+    existing = {idx["name"] for idx in inspector.get_indexes(table_name)}
+    if index_name not in existing:
+        cols_sql = ", ".join(columns)
+        conn.execute(text(f"CREATE INDEX {index_name} ON {table_name} ({cols_sql})"))
+
+
+def ensure_classroom_schema():
+    # Migrasi non-destruktif: buat tabel yang belum ada tanpa pernah menghapus tabel lama
+    Base.metadata.create_all(bind=engine)
+
+    inspector = inspect(engine)
+    student_cols = {c["name"] for c in inspector.get_columns("students")}
+    assessment_cols = {c["name"] for c in inspector.get_columns("assessments")}
+
+    with engine.begin() as conn:
+        if "invitation_code" not in student_cols:
+            conn.execute(text("ALTER TABLE students ADD COLUMN invitation_code VARCHAR(20)"))
+        if "next_assessment_date" not in student_cols:
+            conn.execute(text("ALTER TABLE students ADD COLUMN next_assessment_date DATE"))
+        if "assessment_interval_days" not in student_cols:
+            conn.execute(text("ALTER TABLE students ADD COLUMN assessment_interval_days INTEGER DEFAULT 30 NOT NULL"))
+
+        if "sequence_number" not in assessment_cols:
+            conn.execute(text("ALTER TABLE assessments ADD COLUMN sequence_number INTEGER DEFAULT 1"))
+        if "period_label" not in assessment_cols:
+            conn.execute(text("ALTER TABLE assessments ADD COLUMN period_label VARCHAR(100)"))
+        if "delta_status" not in assessment_cols:
+            conn.execute(text("ALTER TABLE assessments ADD COLUMN delta_status VARCHAR(50)"))
+        if "teacher_notes" not in assessment_cols:
+            conn.execute(text("ALTER TABLE assessments ADD COLUMN teacher_notes TEXT"))
+
+        _ensure_index(conn, inspector, "analysis_sessions", "ix_analysis_sessions_user_created", ["user_id", "created_at"])
+        _ensure_index(conn, inspector, "classes", "ix_classes_user_created", ["user_id", "created_at"])
+        _ensure_index(conn, inspector, "students", "ix_students_class_absence", ["class_id", "absence_number"])
+        _ensure_index(conn, inspector, "assessments", "ix_assessments_student_created", ["student_id", "created_at"])
+
+    with SessionLocal() as db:
+        all_students = (
+            db.query(models.Student)
+            .options(selectinload(models.Student.assessments))
+            .all()
+        )
+        dirty = False
+        for st in all_students:
+            if not st.invitation_code:
+                st.invitation_code = generate_unique_invitation_code(db)
+                dirty = True
+            if not st.assessment_interval_days:
+                st.assessment_interval_days = 30
+                dirty = True
+
+            sorted_asc = sorted(
+                st.assessments or [],
+                key=lambda a: (a.created_at or datetime.min.replace(tzinfo=timezone.utc), a.id or 0),
+            )
+            for idx, a in enumerate(sorted_asc, start=1):
+                if not a.sequence_number:
+                    a.sequence_number = idx
+                    dirty = True
+                if not a.period_label:
+                    dt_str = a.created_at.strftime("%d %b %Y") if a.created_at else ""
+                    a.period_label = f"Asesmen Ke-{idx}" + (f" ({dt_str})" if dt_str else "")
+                    dirty = True
+                if not a.delta_status:
+                    a.delta_status = "Asesmen Awal" if idx == 1 else "Stabil"
+                    dirty = True
+
+            if sorted_asc and not st.next_assessment_date:
+                last_dt = sorted_asc[-1].created_at.date() if sorted_asc[-1].created_at else date.today()
+                st.next_assessment_date = last_dt + timedelta(days=st.assessment_interval_days or 30)
+                dirty = True
+
+        if dirty:
+            db.commit()
+
+
+def _preload_ai_background():
     try:
-        Base.metadata.create_all(bind=engine)
+        get_dl_models()
+        print("Motorik AI models preloaded successfully.")
+    except Exception as e:
+        print(f"Warning: Could not preload Motorik AI models on startup: {e}")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        ensure_classroom_schema()
         print("Database tables verified/created successfully.")
     except Exception as e:
         print(f"Warning: Could not connect to database on startup: {e}")
+    threading.Thread(target=_preload_ai_background, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -32,218 +123,43 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads")
-HANDWRITING_DIR = os.path.join(UPLOAD_DIR, "handwriting")
-os.makedirs(HANDWRITING_DIR, exist_ok=True)
-
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 app.mount("/graphelp/uploads", StaticFiles(directory=UPLOAD_DIR), name="graphelp_uploads")
 
-app.include_router(auth.router)
-app.include_router(auth.router, prefix="/graphelp")
-
-
-@app.post("/analyze-handwriting")
-@app.post("/graphelp/analyze-handwriting")
-async def analyze_handwriting(
-    school_name: str = Form(...),
-    grade_class: str = Form(...),
-    absence_numbers: List[str] = Form(...),
-    student_names: List[str] = Form(...),
-    ages: List[str] = Form(...),
-    genders: List[str] = Form(...),
-    handwriting_images: List[UploadFile] = File(...),
-    user_id: Optional[int] = Form(None),
-    db: Session = Depends(get_db),
+for _router in (
+    auth.router,
+    classes.router,
+    students.router,
+    assessments.router,
+    parent.router,
+    legacy.router,
 ):
-    session_record = None
-    if user_id:
-        session_record = models.AnalysisSession(
-            user_id=user_id,
-            school_name=school_name,
-            grade_class=grade_class,
-            total_students=len(handwriting_images),
-            created_at=datetime.utcnow()
-        )
-        db.add(session_record)
-        db.commit()
-        db.refresh(session_record)
-
-    details = []
-    for i, image in enumerate(handwriting_images):
-        ext = os.path.splitext(image.filename)[1] or ".png"
-        filename = f"{uuid.uuid4().hex}{ext}"
-        filepath = os.path.join(HANDWRITING_DIR, filename)
-
-        content = await image.read()
-        with open(filepath, "wb") as f:
-            f.write(content)
-
-        with open(filepath, "rb") as f:
-            result = predict_image(f)
-
-        image_url = f"/uploads/handwriting/{filename}"
-
-        absence_num = absence_numbers[i] if i < len(absence_numbers) else str(i + 1)
-        st_name = student_names[i] if i < len(student_names) else f"Siswa {i + 1}"
-        st_age = ages[i] if i < len(ages) else "0"
-        st_gender = genders[i] if i < len(genders) else "L"
-
-        if session_record:
-            student_res = models.StudentAnalysisResult(
-                session_id=session_record.id,
-                absence_number=absence_num,
-                student_name=st_name,
-                age=st_age,
-                gender=st_gender,
-                pred_type=result["pred_type"],
-                type_name=result["type_name"],
-                confidence=result["confidence"],
-                top3=json.dumps(result["top3"]),
-                description=result["description"],
-                image_path=image_url,
-                created_at=datetime.utcnow()
-            )
-            db.add(student_res)
-
-        details.append({
-            "absence_number": absence_num,
-            "student_name": st_name,
-            "name": f"No. {absence_num} - {st_name}",
-            "pred_type": result["pred_type"],
-            "type_name": result["type_name"],
-            "confidence": result["confidence"],
-            "description": result["description"],
-            "top3": result["top3"],
-            "image_url": image_url
-        })
-
-    if session_record:
-        db.commit()
-
-    return {
-        "session_id": session_record.id if session_record else None,
-        "total_processed": len(handwriting_images),
-        "status": "Sukses",
-        "details": details
-    }
-
-
-@app.post("/analyze-students")
-@app.post("/graphelp/analyze-students")
-async def analyze_students(
-    school_name: str = Form(...),
-    grade_class: str = Form(...),
-    absence_numbers: List[str] = Form(...),
-    student_names: List[str] = Form(...),
-    ages: List[str] = Form(...),
-    genders: List[str] = Form(...),
-    handwriting_images: List[UploadFile] = File(...),
-):
-    details = []
-    for i, image in enumerate(handwriting_images):
-        file_bytes = await image.read()
-        try:
-            usia = float(ages[i])
-        except (IndexError, ValueError):
-            usia = 45.0
-
-        result = predict_motorik_siswa(file_bytes, usia_bulan=usia)
-        details.append({
-            "absence_number": absence_numbers[i] if i < len(absence_numbers) else str(i + 1),
-            "student_name": student_names[i] if i < len(student_names) else f"Siswa {i + 1}",
-            "gender": genders[i] if i < len(genders) else "-",
-            "age": usia,
-            "kesimpulan": result["kesimpulan"],
-            "status": result["status"],
-            "kategori": result["kategori"],
-            "kategori_label": result["kategori_label"],
-            "confidence": result["confidence"],
-            "alasan_klinis": result["alasan_klinis"],
-            "saran_guru": result["saran_guru"],
-            "indikator": result["indikator"]
-        })
-
-    return {
-        "school_name": school_name,
-        "grade_class": grade_class,
-        "total_processed": len(handwriting_images),
-        "status": "Sukses",
-        "details": details
-    }
-
-
-@app.get("/analysis-history")
-@app.get("/graphelp/analysis-history")
-def get_analysis_history(user_id: Optional[int] = None, db: Session = Depends(get_db)):
-    query = db.query(models.AnalysisSession)
-    if user_id:
-        query = query.filter(models.AnalysisSession.user_id == user_id)
-
-    sessions = query.order_by(models.AnalysisSession.created_at.desc()).all()
-
-    result = []
-    for s in sessions:
-        result.append({
-            "id": s.id,
-            "user_id": s.user_id,
-            "school_name": s.school_name,
-            "grade_class": s.grade_class,
-            "total_students": s.total_students,
-            "created_at": s.created_at.isoformat() if s.created_at else "",
-            "date": s.created_at.strftime("%Y-%m-%d %H:%M") if s.created_at else "",
-            "status": "Selesai"
-        })
-    return result
-
-
-@app.get("/analysis-history/{session_id}")
-@app.get("/graphelp/analysis-history/{session_id}")
-def get_analysis_history_detail(session_id: int, db: Session = Depends(get_db)):
-    session_record = db.query(models.AnalysisSession).filter(models.AnalysisSession.id == session_id).first()
-    if not session_record:
-        raise HTTPException(status_code=404, detail="Sesi analisis tidak ditemukan.")
-
-    students = []
-    for st in session_record.student_results:
-        top3_parsed = []
-        if st.top3:
-            try:
-                top3_parsed = json.loads(st.top3)
-            except Exception:
-                top3_parsed = []
-
-        students.append({
-            "id": st.id,
-            "absence_number": st.absence_number,
-            "student_name": st.student_name,
-            "age": st.age,
-            "gender": st.gender,
-            "pred_type": st.pred_type,
-            "type_name": st.type_name,
-            "confidence": st.confidence,
-            "top3": top3_parsed,
-            "description": st.description,
-            "image_path": st.image_path,
-            "created_at": st.created_at.isoformat() if st.created_at else ""
-        })
-
-    return {
-        "id": session_record.id,
-        "user_id": session_record.user_id,
-        "school_name": session_record.school_name,
-        "grade_class": session_record.grade_class,
-        "total_students": session_record.total_students,
-        "created_at": session_record.created_at.isoformat() if session_record.created_at else "",
-        "date": session_record.created_at.strftime("%Y-%m-%d %H:%M") if session_record.created_at else "",
-        "students": students
-    }
+    app.include_router(_router)
+    app.include_router(_router, prefix="/graphelp")
 
 
 # ==========================================
 # Frontend React SPA Static Serving
 # ==========================================
 FRONTEND_DIST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))
+
+
+def _safe_spa_response(full_path: str):
+    dist_real = os.path.realpath(FRONTEND_DIST)
+    target = os.path.realpath(os.path.join(dist_real, full_path))
+    try:
+        inside_dist = os.path.commonpath([dist_real, target]) == dist_real
+    except ValueError:
+        inside_dist = False
+
+    if inside_dist and os.path.isfile(target):
+        return FileResponse(target)
+
+    index_file = os.path.join(dist_real, "index.html")
+    if os.path.isfile(index_file):
+        return FileResponse(index_file)
+    return {"error": "Frontend build not found"}
+
 
 if os.path.isdir(FRONTEND_DIST):
     assets_dir = os.path.join(FRONTEND_DIST, "assets")
@@ -253,23 +169,11 @@ if os.path.isdir(FRONTEND_DIST):
 
     @app.get("/graphelp/{full_path:path}")
     async def serve_graphelp_spa(full_path: str):
-        target = os.path.join(FRONTEND_DIST, full_path)
-        if os.path.isfile(target):
-            return FileResponse(target)
-        index_file = os.path.join(FRONTEND_DIST, "index.html")
-        if os.path.isfile(index_file):
-            return FileResponse(index_file)
-        return {"error": "Frontend build not found"}
+        return _safe_spa_response(full_path)
 
     @app.get("/{full_path:path}")
     async def serve_root_spa(full_path: str):
-        target = os.path.join(FRONTEND_DIST, full_path)
-        if os.path.isfile(target):
-            return FileResponse(target)
-        index_file = os.path.join(FRONTEND_DIST, "index.html")
-        if os.path.isfile(index_file):
-            return FileResponse(index_file)
-        return {"error": "Frontend build not found"}
+        return _safe_spa_response(full_path)
 
     @app.get("/graphelp")
     @app.get("/graphelp/")
@@ -278,4 +182,4 @@ if os.path.isdir(FRONTEND_DIST):
         index_file = os.path.join(FRONTEND_DIST, "index.html")
         if os.path.isfile(index_file):
             return FileResponse(index_file)
-        return {"message": "Graphelp API is running"}
+        return {"message": "Graphelp API is running"}

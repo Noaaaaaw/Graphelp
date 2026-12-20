@@ -14,8 +14,20 @@ node_modules/
 
 # Env & database
 backend/.env
+*.db
 backend/*.db
 datavps.md
+
+# Deployment & Server Config Notes (Do Not Push)
+[Dd]eployment*.md
+[Dd]eploy*.md
+auto_vps.md
+datavps.md
+ANALISIS_*.md
+
+# Local artifacts
+.archify/
+graphify-out/
 
 # AI Agent private skills & customizations (local only)
 .agents/
@@ -27,6 +39,9 @@ skills-lock.json
 AGENTS.md
 GEMINI.md
 .claude*
+MEMORY.md
+PANDUAN_*.md
+KONTEKS_*.md
 
 # Datasets
 dataset/
@@ -34,6 +49,13 @@ dataset/
 # Local Research Notebooks & Models (Do Not Push)
 *.ipynb
 *.joblib
-!backend/ml_models/*.joblib
+!backend/ml_models/model_baseline_4_fitur_bagian3.joblib
+!backend/ml_models/pure_dl/*.joblib
+backend/ml_models/model_kesimpulan_motorik.joblib
 
 backend/uploads/
+
+# Local Reference PDFs, Manual Book & Presentation Artifacts (Do Not Push)
+referensi_pdf/
+manual_book/
+projects/

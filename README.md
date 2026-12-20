@@ -1,74 +1,33 @@
 # Graphelp
 
-Graphelp adalah aplikasi web untuk menganalisis gambar tulisan tangan dengan bantuan kecerdasan buatan. Sistem ini menggunakan model deep learning **EfficientNet-B0** untuk memprediksi salah satu dari sembilan tipe kepribadian Enneagram, lalu menyajikan tingkat keyakinan prediksi dan tiga kandidat tipe dengan probabilitas tertinggi. Aplikasi terdiri atas frontend React dan backend FastAPI.
+Graphelp adalah aplikasi web berbasis kecerdasan buatan untuk **memantau dan menilai perkembangan motorik halus anak usia PAUD (24–96 bulan)** berdasarkan citra lembar kerja menulis dan menggambar. Guru mengelola kelas dan siswa, mengunggah foto atau menggunakan kanvas tulis langsung (mendukung *drawing tablet* / pena stylus), lalu sistem memprediksi capaian motorik halus anak. Orang tua dapat memantau perkembangan anaknya secara berkala menggunakan Kode Anak unik.
 
-## Latar Belakang
+> Hasil penilaian yang ditampilkan merupakan keluaran model AI sebagai informasi pendukung skrining awal, bukan pengganti diagnosis klinis atau profesional.
 
-Penilaian atau pengamatan tulisan tangan secara manual dapat memerlukan waktu, terutama ketika seorang guru perlu meninjau banyak sampel tulisan tangan siswa dalam satu kelas. Graphelp dibuat untuk menyediakan alur digital yang lebih praktis: pengguna dapat mengunggah gambar tulisan tangan, sedangkan guru dapat memasukkan data beberapa siswa sekaligus beserta sampel tulisannya. Backend kemudian memproses setiap gambar secara otomatis dan mengembalikan hasil prediksi agar dapat ditinjau melalui antarmuka web.
+---
 
-Sistem ini juga menyediakan pendaftaran, login, serta pemulihan kata sandi berbasis OTP melalui email. Peran `guru` digunakan oleh frontend untuk membuka halaman input siswa dan riwayat. Prediksi yang dihasilkan merupakan keluaran model dan tidak boleh diperlakukan sebagai penilaian psikologis atau diagnosis profesional.
+## Fitur Utama
 
-## Gambaran Kerja Sistem
+- **Autentikasi & Keamanan Akun:** Registrasi dan reset password dengan verifikasi OTP email kriptografis (berlaku 10 menit, maks 5 percobaan), login JWT Bearer (`HS256`), serta pemisahan peran **Guru** (`guru`) dan **Orang Tua / Publik** (`public`).
+- **Manajemen Kelas & Siswa (Guru):** Kelola kelas per tahun ajaran, kelola data siswa (usia bulan dihitung otomatis), dan pembuatan Kode Anak unik (`GRH-XXXXXX`) otomatis untuk orang tua.
+- **Asesmen Motorik Halus Multi-Input:** Mendukung **Unggah Foto** (`JPG`/`JPEG`/`PNG`/`WEBP`, maks 5 MB) maupun **Tulis Langsung di Kanvas** (`HandwritingCanvas.jsx` — mendukung mouse, layar sentuh, dan *drawing tablet* seperti XP-Pen), dilengkapi deteksi jenis goresan otomatis dan catatan observasi guru.
+- **Hasil & Grafik Perkembangan Berkala:** Kategori capaian PAUD (**BB / MB / BSH / BSB**), skor 4 indikator motorik halus, status perkembangan antarperiode (*Asesmen Awal*, *Meningkat*, *Stabil*, *Menurun*), grafik *time-series* (garis & batang), pengingat evaluasi otomatis (siklus bawaan 30 hari, dapat diatur 1–365 hari), serta cetak/unduh laporan **PDF**.
+- **Portal Pemantauan Orang Tua:** Klaim satu atau lebih anak menggunakan Kode Anak (`GRH-XXXXXX`), pantau grafik perkembangan bulanan, lihat saran stimulasi di rumah, dan cetak laporan PDF.
+- **Dwibahasa:** Mendukung Bahasa Indonesia dan Bahasa Inggris (`react-i18next`).
 
-```text
-+------------------------+
-| Pengguna / guru        |
-| memilih foto tulisan   |
-+-----------+------------+
-            |
-            | multipart/form-data
-            v
-+------------------------+
-| React frontend         |
-| /analyze atau /student |
-+-----------+------------+
-            |
-            | POST /analyze-handwriting
-            | gambar + data siswa
-            v
-+------------------------+
-| FastAPI (main.py)      |
-| iterasi setiap gambar  |
-+-----------+------------+
-            |
-            v
-+------------------------+
-| predict.py             |
-| PIL: buka & RGB        |
-| Resize 256x256         |
-| CenterCrop 224x224     |
-| Tensor & normalisasi   |
-+-----------+------------+
-            |
-            v
-+------------------------+
-| EfficientNet-B0        |
-| best_enneagram_model   |
-+-----------+------------+
-            |
-            | softmax, tipe teratas, top-3
-            v
-+------------------------+
-| Respons JSON           |
-| total, status, details |
-+-----------+------------+
-            |
-            v
-+------------------------+
-| Tampilan hasil React   |
-+------------------------+
-```
+---
 
-Pada saat backend dimuat, `predict.py` memuat bobot `backend/best_enneagram_model.pth`, memilih CUDA bila tersedia (atau CPU bila tidak), dan mengatur model ke mode evaluasi. Gambar dikonversi ke RGB, diubah ukurannya menjadi 256 × 256, dipotong di tengah menjadi 224 × 224, lalu dinormalisasi dengan statistik ImageNet sebelum inferensi.
+## Teknologi
 
-## Fitur yang Tersedia
+| Bagian | Teknologi |
+|---|---|
+| **Frontend** | React 19, Vite 8, React Router 7, `react-i18next` (ID / EN) |
+| **Backend** | FastAPI (modular `routers/` & `services/`), Uvicorn, SQLAlchemy 2.0, Pydantic v2 |
+| **Sistem Cerdas (AI)** | OpenCV (deteksi ROI goresan) + Hybrid `pure_dl` (Ensemble PyTorch MobileNetV2 Grayscale 5-Fold Tahap 1 + ExtraTrees 4 Fitur `joblib` Tahap 2) |
+| **Database** | **SQLite** (pengembangan lokal) & **MySQL** via `pymysql` (`utf8mb4`, produksi server VPS) |
+| **Autentikasi & Email** | JWT Bearer (`PyJWT`), `Passlib` (`pbkdf2_sha256` / `bcrypt`), Gmail SMTP SSL (port 465) |
 
-- Analisis satu gambar tulisan tangan melalui halaman **Analyze**.
-- Analisis beberapa siswa dalam satu pengiriman melalui halaman **Student** untuk akun berperan `guru`.
-- Halaman **Results** yang menampilkan tipe Enneagram, confidence (grafik ring), top-3 probabilitas, interpretasi kepribadian, kekuatan & tantangan, rekomendasi, serta tombol unduh TXT/PDF dan share.
-- Pendaftaran akun dengan OTP email, login, lupa kata sandi, dan reset kata sandi.
-- Penyimpanan data akun pada database SQLAlchemy yang ditentukan melalui `DATABASE_URL`.
-- Antarmuka React dengan unggah gambar, drag-and-drop, serta tampilan kamera dan kanvas tulis manual.
+---
 
 ## Struktur Proyek
 
@@ -76,151 +35,74 @@ Pada saat backend dimuat, `predict.py` memuat bobot `backend/best_enneagram_mode
 Graphelp/
 ├── backend/
 │   ├── app/
-│   │   ├── __init__.py
-│   │   ├── main.py                # Aplikasi FastAPI dan endpoint prediksi
-│   │   ├── predict.py             # Pemuatan EfficientNet-B0 dan inferensi gambar
-│   │   ├── auth.py                # Endpoint autentikasi dan OTP
-│   │   ├── database.py            # Koneksi dan sesi SQLAlchemy
-│   │   ├── models.py              # Model tabel User
-│   │   ├── schemas.py             # Skema validasi Pydantic
-│   │   └── utils.py               # Generator dan pengiriman OTP email
-│   └── ml_models/
-│       └── best_enneagram_model.pth  # Bobot model prediksi
-├── frontend/
-│   └── src/
-│       ├── pages/
-│       │   ├── homepage.jsx       # Halaman beranda
-│       │   ├── analyzepage.jsx    # Analisis satu gambar
-│       │   ├── resultspage.jsx    # Halaman hasil analisis
-│       │   ├── StudentPage.jsx    # Analisis banyak siswa untuk guru
-│       │   └── HistoryPage.jsx    # Antarmuka riwayat guru
-│       ├── Auth/                  # Halaman autentikasi
-│       └── components/            # Layout, navigasi, header, footer, toast
-├── requirements.txt               # Dependensi Python
-└── package.json                   # Perintah menjalankan frontend dan backend
+│   │   ├── main.py                        # Entry point FastAPI, migrasi skema non-destruktif, SPA serving
+│   │   ├── auth.py                        # JWT, hashing password, endpoint login/register/OTP
+│   │   ├── database.py                    # Engine SQLAlchemy (SQLite lokal & MySQL VPS)
+│   │   ├── dependencies.py                # Dependency injection auth, RBAC guru, & ownership check
+│   │   ├── models.py                      # 7 tabel ORM SQLAlchemy
+│   │   ├── schemas.py                     # Validasi input/output Pydantic v2
+│   │   ├── utils.py                       # Generator OTP kriptografis & pengirim email SMTP
+│   │   ├── predict_motorik.py             # Pipeline AI motorik halus 2 tahap (OpenCV + PyTorch)
+│   │   ├── routers/                       # classes, students, assessments, parent, legacy
+│   │   └── services/assessment_service.py # Validasi gambar, kode GRH-XXXXXX, delta_status, pengingat
+│   ├── ml_models/pure_dl/                 # Bobot MobileNetV2 5-Fold & MLP Tahap 2
+│   ├── tests/                             # Unit & integration test (pytest)
+│   └── uploads/handwriting/               # Penyimpanan foto lembar kerja (dibuat otomatis)
+├── frontend/src/
+│   ├── Auth/                              # Halaman Login, Register, OTP, Lupa & Reset Password
+│   ├── pages/                             # Halaman Kelas, Siswa, Progres, Portal Orang Tua, Analisis
+│   ├── components/                        # Layout, Header, Navbar, HandwritingCanvas, Toast, Grafik
+│   ├── config/api.js                      # Base URL API dinamis & helper authFetch
+│   ├── i18n/                              # Kamus bahasa id.json & en.json
+│   ├── style/                             # Stylesheet & design tokens Academic Clean Navy-Teal
+│   └── utils/printAssessment.js           # Utilitas cetak laporan PDF
+├── ARCHITECTURE.md                        # Dokumentasi arsitektur & skema database
+├── FEATURES.md                            # Daftar lengkap fitur sistem
+├── GUIDE.md                               # Panduan instalasi developer & deployment VPS
+├── guidebook.md                           # Buku panduan pengguna (Guru & Orang Tua) & teknis
+├── requirements.txt
+└── package.json
 ```
 
-## Teknologi
+---
 
-| Bagian | Teknologi |
-| --- | --- |
-| Frontend | React 19, Vite, React Router 7 |
-| Backend | FastAPI, Uvicorn |
-| AI | PyTorch (CPU-only di `requirements.txt`), Torchvision, EfficientNet-B0 |
-| Pemrosesan gambar | Pillow, NumPy |
-| Database | SQLAlchemy (dialect bebas); `psycopg2-binary` tersedia untuk PostgreSQL |
-| Autentikasi | Passlib (`pbkdf2_sha256`/`bcrypt`), OTP SMTP Gmail |
+## Memulai Cepat (Development Lokal)
 
-## Prasyarat
-
-- Python 3.13 atau lebih baru (sesuai `requires-python` pada `pyproject.toml`).
-- Node.js dan npm.
-- Database yang URL koneksinya dapat diberikan ke SQLAlchemy. PostgreSQL direkomendasikan; `psycopg2-binary` sudah ada di `requirements.txt`. SQLite juga dapat dipakai untuk lokal.
-- Akun SMTP Gmail untuk fitur OTP.
-- File model `backend/ml_models/best_enneagram_model.pth` harus tersedia.
-- **Catatan GPU:** `requirements.txt` menyertakan `torch==2.13.0+cpu` (CPU-only). Jika menggunakan GPU/CUDA, instal PyTorch versi CUDA secara terpisah sesuai panduan di [pytorch.org](https://pytorch.org/get-started/locally/).
-
-## Konfigurasi
-
-1. Buat dan aktifkan virtual environment Python di direktori proyek.
-
-2. Instal dependensi backend.
-
-   ```bash
+1. **Siapkan environment Python & paket Node.js (membutuhkan Node.js 20+):**
+   ```powershell
+   python -m venv venv
+   venv\Scripts\activate
    pip install -r requirements.txt
-   ```
 
-3. Buat file `backend/.env` dan isi konfigurasi berikut.
-
-   ```env
-   DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<nama_database>
-   SMTP_EMAIL=alamat@gmail.com
-   SMTP_PASSWORD=password_aplikasi_gmail
-   ```
-
-   `SMTP_PASSWORD` diperlukan karena pengiriman OTP dilakukan melalui SMTP SSL Gmail pada port 465. File `.env` sudah dikecualikan dari Git.
-
-4. Instal dependensi frontend.
-
-   ```bash
+   npm install
    cd frontend
    npm install
    cd ..
    ```
 
-## Menjalankan Aplikasi
+2. **Buat file `backend/.env`:**
+   ```env
+   DATABASE_URL=sqlite:///./graphelp.db
+   SMTP_EMAIL=email_anda@gmail.com
+   SMTP_PASSWORD=app_password_gmail
+   JWT_SECRET_KEY=isi_secret_key_acak_minimal_32_karakter
+   JWT_ALGORITHM=HS256
+   JWT_ACCESS_TOKEN_EXPIRE_MINUTES=1440
+   ```
+   *(Untuk server produksi/VPS dengan **MySQL**, gunakan `DATABASE_URL=mysql+pymysql://<user>:<password>@127.0.0.1:3306/<nama_db>`.)*
 
-Jalankan backend dan frontend secara bersamaan dari direktori root:
+3. **Jalankan aplikasi:**
+   ```powershell
+   npm run dev
+   ```
+   - Frontend: `http://localhost:5173`
+   - Backend API & Swagger UI: `http://localhost:8000/docs`
 
-```bash
-npm run dev
-```
+---
 
-Perintah tersebut menjalankan FastAPI pada `http://localhost:8000` dan Vite pada alamat yang ditampilkan di terminal (secara umum `http://localhost:5173`). Anda juga dapat menjalankannya secara terpisah:
+## Dokumentasi Lengkap
 
-```bash
-# Terminal 1 — jalankan dari folder backend/
-cd backend
-..\venv\Scripts\python.exe -m uvicorn app.main:app --reload
-
-# Terminal 2
-cd frontend
-npm run dev
-```
-
-Saat aplikasi backend mulai, `Base.metadata.create_all()` akan membuat tabel `users` bila belum ada.
-
-## Endpoint Backend
-
-| Metode | Endpoint | Keterangan |
-| --- | --- | --- |
-| `POST` | `/analyze-handwriting` | Menganalisis satu atau banyak gambar tulisan tangan. |
-| `POST` | `/send-otp-register` | Mengirim OTP untuk registrasi. |
-| `POST` | `/register-with-otp?otp=<kode>` | Memverifikasi OTP dan membuat akun. |
-| `POST` | `/login` | Login dengan format form OAuth2 (`username`, `password`). |
-| `POST` | `/forgot-password/send-otp` | Mengirim OTP reset kata sandi. |
-| `POST` | `/forgot-password/reset` | Memperbarui kata sandi menggunakan OTP. |
-
-### Format Analisis
-
-Endpoint `POST /analyze-handwriting` menerima `multipart/form-data` dengan field berikut:
-
-| Field | Tipe | Keterangan |
-| --- | --- | --- |
-| `school_name` | string | Nama sekolah. |
-| `grade_class` | string | Kelas. |
-| `absence_numbers` | daftar string | Nomor absen, satu untuk setiap gambar. |
-| `student_names` | daftar string | Nama siswa, satu untuk setiap gambar. |
-| `ages` | daftar string | Usia siswa. |
-| `genders` | daftar string | Gender siswa. |
-| `handwriting_images` | daftar file | Berkas gambar tulisan tangan. |
-
-Contoh respons yang benar-benar dibentuk oleh `main.py`:
-
-```json
-{
-  "total_processed": 1,
-  "status": "Sukses",
-  "details": [
-    {
-      "name": "No. 1 - Anda",
-      "pred_type": 3,
-      "confidence": 87.42,
-      "top3": [
-        { "type": 3, "name": "The Achiever", "prob": 87.42 },
-        { "type": 1, "name": "The Reformer", "prob": 7.12 },
-        { "type": 6, "name": "The Loyalist", "prob": 2.36 }
-      ]
-    }
-  ]
-}
-```
-
-## Catatan Implementasi Saat Ini
-
-- Fungsi prediksi memiliki `type_name` dan `description`, tetapi `main.py` saat ini hanya meneruskan `pred_type`, `confidence`, dan `top3` ke `details`. `ResultsPage` mengatasi ketiadaan field ini dengan fallback ke data `TYPE_INFO` lokal yang sudah ditulis lengkap di sisi frontend — sehingga nama tipe, interpretasi, kekuatan, tantangan, dan rekomendasi tetap ditampilkan.
-- Kolom `school_name`, `grade_class`, usia, dan gender diterima endpoint analisis, namun hasil analisis belum disimpan ke database. Model database yang tersedia hanya `User`.
-- `HistoryPage.jsx` mencoba memanggil `/analysis-history`, tetapi endpoint tersebut belum didefinisikan di backend. Jika pemanggilan gagal, halaman menggunakan data contoh di sisi klien.
-- Tab **Tulis Manual** dan **Scan Kamera** telah tersedia di antarmuka, tetapi tombol analisisnya belum mengirim data ke backend. Alur yang tersambung penuh saat ini adalah unggah file gambar.
-- OTP disimpan di memori proses (`otp_storage`), sehingga tidak persisten saat server dimulai ulang dan belum memiliki mekanisme kedaluwarsa eksplisit.
-- Nama proyek di `pyproject.toml` (baris 2) dan subjek email OTP di `utils.py` (baris 22) mengandung typo `graphhelp`/`Graphhelp`; nama yang benar adalah `Graphelp`. Perbaikan kode belum dilakukan.
+- **[ARCHITECTURE.md](./ARCHITECTURE.md)** — Detail arsitektur modular, alur pipeline AI 2 tahap (`pure_dl`), dan ERD 7 tabel database.
+- **[FEATURES.md](./FEATURES.md)** — Daftar fitur lengkap per peran pengguna dan metode input.
+- **[GUIDE.md](./GUIDE.md)** — Panduan instalasi lokal, pengujian `pytest`, dan deployment produksi MySQL di server VPS.
+- **[guidebook.md](./guidebook.md)** — Panduan pemakaian aplikasi langkah demi langkah untuk Guru dan Orang Tua.

@@ -1,298 +1,150 @@
-# Panduan Instalasi dan Penggunaan Graphelp
+# Panduan Instalasi & Deployment Developer (GUIDE)
 
-Panduan ini ditujukan untuk developer yang ingin menjalankan Graphelp secara lokal dan pengguna yang memakai antarmuka webnya. Instruksi didasarkan pada kode yang tersedia saat ini; bagian yang tidak dapat dipastikan ditandai sebagai **perlu dikonfirmasi**.
+Dokumen ini merupakan panduan teknis bagi developer untuk memasang, mengonfigurasi, menjalankan, menguji, dan men-deploy **Graphelp** pada lingkungan lokal (SQLite) maupun server VPS produksi (**MySQL**).
 
-## 1. Prasyarat
+> Untuk panduan pemakaian aplikasi langkah demi langkah bagi Guru dan Orang Tua, lihat [`guidebook.md`](./guidebook.md).
 
-### Software yang diperlukan
+---
 
-| Kebutuhan | Keterangan |
-| --- | --- |
-| Python | **Python 3.13 atau lebih baru**, sesuai `requires-python = ">=3.13"` pada `pyproject.toml`. |
-| Node.js dan npm | Diperlukan untuk React/Vite. Versi Node.js tidak ditetapkan di repository, jadi **perlu dikonfirmasi** bila ada kendala kompatibilitas. |
-| Database | Backend membaca `DATABASE_URL` dan menyerahkannya ke SQLAlchemy. Jenis database tidak ditentukan langsung oleh kode. `psycopg2-binary` tersedia di `requirements.txt`, sehingga PostgreSQL didukung oleh dependensi yang ada. SQLite dapat digunakan dengan URL SQLite SQLAlchemy. MySQL **perlu driver tambahan** dan perlu dikonfirmasi/dilengkapi. |
-| Akun Gmail/SMTP | Diperlukan untuk mengirim OTP registrasi dan reset password melalui SMTP SSL Gmail. |
+## 1. Prasyarat Sistem
 
-Library utama backend yang digunakan oleh import kode meliputi FastAPI, SQLAlchemy, Passlib, PyTorch (`torch`), Torchvision, `python-dotenv`, Pillow, NumPy, Pydantic, serta `python-multipart`. Dependensi Python yang dipin sudah tersedia pada `requirements.txt`.
+| Komponen | Kebutuhan |
+|---|---|
+| **Python** | Python 3.11+ (lokal direkomendasikan Python 3.12 / 3.13) |
+| **Node.js & npm** | **Node.js 20+** (wajib untuk menjalankan dan mem-build Vite 8 pada `frontend/`) |
+| **Database Lokal** | **SQLite** (otomatis dibuat di `backend/graphelp.db` tanpa instalasi server database tambahan) |
+| **Database Server / VPS** | **MySQL 8.0+ / MariaDB** menggunakan driver `pymysql` (`charset=utf8mb4`) |
+| **Layanan Email SMTP** | Akun Gmail dengan **App Password** aktif (16 karakter) untuk pengiriman OTP |
+| **Bobot Model AI** | Direktori `backend/ml_models/pure_dl/` berisi 5 bobot `mobilenetv2_tahap1_gray_fold1..5.pth`, `model_info_grayscale.json`, serta model Tahap 2 `tahap2_et_reg_4fitur.joblib`, `tahap2_et_biner_4fitur.joblib`, `scaler_tahap2_4fitur.joblib`, dan `meta_tahap2_4fitur.json` |
 
-### Model AI
+---
 
-Backend memuat `best_enneagram_model.pth` dari path `../ml_models/` relatif terhadap `predict.py` saat modul diimpor. Pada workspace ini file tersebut tersedia di `backend/ml_models/best_enneagram_model.pth`.
+## 2. Instalasi Lokal
 
-> **Perlu dikonfirmasi setelah clone:** pastikan file `backend/ml_models/best_enneagram_model.pth` ikut tersedia. Jika tidak ada pada salinan repository Anda, file bobot model perlu dilengkapi secara manual sebelum backend dapat dijalankan.
-
-## 2. Instalasi Backend
-
-1. Clone repository lalu masuk ke direktori proyek.
-
-   ```bash
-   git clone <URL_REPOSITORY>
+1. **Clone repositori dan masuk ke folder proyek:**
+   ```powershell
+   git clone https://github.com/Noaaaaaw/Graphelp.git
    cd Graphelp
    ```
 
-2. Buat virtual environment.
-
-   ```bash
-   python -m venv venv
-   ```
-
-3. Aktifkan virtual environment.
-
+2. **Buat dan aktifkan virtual environment Python:**
    ```powershell
-   # Windows PowerShell
-   .\venv\Scripts\Activate.ps1
+   python -m venv venv
+   venv\Scripts\activate
    ```
+   *(Di Linux/macOS gunakan `source venv/bin/activate`.)*
 
-   ```bash
-   # macOS/Linux
-   source venv/bin/activate
-   ```
-
-4. Instal dependensi dari file yang sudah tersedia di repository.
-
-   ```bash
+3. **Pasang dependensi Python backend:**
+   ```powershell
    pip install -r requirements.txt
    ```
+   *(Jika ingin menggunakan PyTorch versi CPU ringan di server Linux, jalankan `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu` terlebih dahulu sebelum `pip install -r requirements.txt`.)*
 
-   File tersebut mencakup, antara lain, `fastapi`, `uvicorn`, `SQLAlchemy`, `passlib`, `torch`, `torchvision`, `pillow`, `numpy`, `python-dotenv`, `python-multipart`, `email-validator`, dan driver PostgreSQL `psycopg2-binary`.
-
-5. Pastikan file model berada di lokasi berikut.
-
-   ```text
-   backend/ml_models/best_enneagram_model.pth
+4. **Pasang dependensi Node.js (root & frontend):**
+   ```powershell
+   npm install
+   cd frontend
+   npm install
+   cd ..
    ```
 
-   Jalankan backend dari folder `backend` agar path relatif `../ml_models/best_enneagram_model.pth` pada `predict.py` sesuai.
+---
 
-## 3. Konfigurasi Environment Variables (`.env`)
+## 3. Konfigurasi Variabel Environment (`backend/.env`)
 
-Buat file `backend/.env`. Lokasi ini juga tercantum dalam `.gitignore`, sehingga kredensial tidak seharusnya dikomit.
-
-```env
-# Contoh PostgreSQL
-DATABASE_URL=postgresql://nama_user:password@localhost:5432/nama_database
-
-# Digunakan oleh utils.py untuk mengirim email OTP
-SMTP_EMAIL=alamatgmailanda@gmail.com
-SMTP_PASSWORD=app_password_gmail
-```
-
-Arti setiap variabel:
-
-| Variabel | Dipakai oleh | Fungsi |
-| --- | --- | --- |
-| `DATABASE_URL` | `database.py` | URL koneksi yang diteruskan ke `create_engine()` SQLAlchemy. |
-| `SMTP_EMAIL` | `utils.py` | Alamat pengirim email OTP. |
-| `SMTP_PASSWORD` | `utils.py` | Kredensial SMTP untuk login ke Gmail pada SMTP SSL port 465. |
-
-Untuk Gmail, gunakan **App Password**, bukan password akun Gmail biasa. App Password biasanya memerlukan verifikasi 2 langkah pada akun Google. Jika menggunakan layanan email lain, kode saat ini tetap mengarah ke `smtp.gmail.com` pada port `465`; perubahan source diperlukan.
-
-Alternatif SQLite dapat berbentuk berikut bila sesuai kebutuhan lokal:
+Buat file `backend/.env` (jangan pernah di-commit ke Git):
 
 ```env
+# Kosongkan atau gunakan sqlite untuk lokal (otomatis memakai backend/graphelp.db)
 DATABASE_URL=sqlite:///./graphelp.db
+
+# Untuk server VPS (MySQL via PyMySQL), gunakan format berikut:
+# DATABASE_URL=mysql+pymysql://<db_user>:<db_password>@127.0.0.1:3306/<db_name>
+
+# Kredensial Gmail SMTP untuk OTP
+SMTP_EMAIL=email_anda@gmail.com
+SMTP_PASSWORD=app_password_16_karakter
+
+# Konfigurasi JWT (wajib ganti dengan string acak kuat di server produksi)
+JWT_SECRET_KEY=ganti_dengan_secret_key_acak_minimal_32_karakter
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=1440
 ```
 
-PostgreSQL direkomendasikan karena driver-nya (`psycopg2-binary`) sudah tersedia di `requirements.txt`. SQLite cocok untuk pengembangan lokal.
+**Variabel opsional Frontend (`frontend/.env`):**
+- `VITE_API_URL`: Menentukan base URL API. Secara bawaan (`frontend/src/config/api.js`), mode development mengarah ke `http://localhost:8000` dan mode production build mengarah ke `/graphelp`.
 
-## 4. Menjalankan Aplikasi
+---
 
-Setelah instalasi selesai, jalankan dari **direktori root** proyek:
+## 4. Menjalankan Aplikasi di Lokal (Development)
 
-```bash
+### Opsi A — Menjalankan Backend & Frontend Sekaligus
+Dari root proyek:
+```powershell
 npm run dev
 ```
 
-Perintah ini menjalankan backend (FastAPI) dan frontend (Vite) **secara bersamaan** menggunakan `concurrently`. Backend berjalan di `http://localhost:8000` dan frontend di `http://localhost:5173`.
-
-Cara memastikan aplikasi berjalan:
-
-- Buka `http://localhost:8000/docs` untuk Swagger UI backend.
-- Buka `http://localhost:5173` untuk antarmuka frontend.
-- Perhatikan terminal: kegagalan konfigurasi database, SMTP, atau file model akan muncul saat startup.
-
-Saat backend dimuat, `Base.metadata.create_all(bind=engine)` akan membuat tabel `users` bila belum ada.
-
-> **Catatan platform:** `npm run dev` dari root **hanya berjalan di Windows** karena skrip memakai path `venv\Scripts\python.exe`. Di macOS/Linux, gunakan cara alternatif di bawah.
-
-### Alternatif: jalankan terpisah (macOS/Linux atau jika ada kendala)
-
-Gunakan dua terminal berbeda:
-
-```bash
-# Terminal 1 - backend
+### Opsi B — Menjalankan di Dua Terminal Terpisah
+```powershell
+# Terminal 1 — Backend FastAPI
 cd backend
-uvicorn app.main:app --reload
-```
+..\venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 
-```bash
-# Terminal 2 - frontend
+# Terminal 2 — Frontend Vite
 cd frontend
 npm run dev
 ```
 
-> **Catatan konfigurasi:** Beberapa halaman frontend (`analyzepage.jsx`, `HistoryPage.jsx`) menulis URL API `http://localhost:8000` langsung di kode. Untuk deployment, pertimbangkan memindahkan base URL ke environment variable Vite, lalu sesuaikan seluruh pemanggilan `fetch`.
+- **Frontend Web:** `http://localhost:5173`
+- **Backend API & Swagger UI:** `http://localhost:8000/docs`
+- Saat startup, backend otomatis menjalankan migrasi skema non-destruktif (`ensure_classroom_schema()`) dan menampilkan `Database tables verified/created successfully.`
 
+---
 
-## 5. Panduan Penggunaan Aplikasi
+## 5. Pengujian Otomatis (Backend Tests)
 
-### Registrasi akun
+Unit & integration test backend berada di `backend/tests/` (`pytest`):
+```powershell
+venv\Scripts\pytest backend/tests
+```
+Cakupan pengujian meliputi alur OTP & autentikasi (`test_auth_otp.py`), RBAC & kepemilikan data (`test_rbac_security.py`), manajemen jadwal siswa (`test_students_schedule.py`), asesmen (`test_assessments.py`), dan portal orang tua (`test_parent_portal.py`).
 
-1. Buka halaman **Register/Daftar**.
-2. Pilih peran **Publik** atau **Guru**.
-3. Masukkan username, email, password, dan konfirmasi password.
-4. Jika memilih **Guru**, isi nama sekolah, email sekolah, dan nomor pengajar/NUPTK/NIP.
-5. Tekan tombol daftar. Sistem mengirim OTP ke alamat email melalui `POST /send-otp-register`.
-6. Periksa inbox email, masukkan enam digit OTP pada halaman verifikasi, lalu kirim.
-7. Jika kode benar, akun dibuat melalui `POST /register-with-otp` dan Anda dapat login.
+---
 
-Pastikan alamat email valid. Backend akan menolak email yang sudah terdaftar dengan pesan `Email sudah terdaftar!`.
+## 6. Panduan Build & Deployment ke Server VPS (MySQL)
 
-### Login
+1. **Siapkan Database MySQL di VPS:**
+   Pastikan database dibuat dengan karakter set `utf8mb4`:
+   ```sql
+   CREATE DATABASE graphelp_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+   Lalu arahkan `DATABASE_URL` pada `backend/.env` di VPS ke:
+   ```env
+   DATABASE_URL=mysql+pymysql://<db_user>:<db_password>@127.0.0.1:3306/graphelp_db
+   ```
+   `backend/app/database.py` secara otomatis menerapkan `pool_pre_ping=True`, `pool_recycle=240`, `pool_size=10`, `max_overflow=5`, dan `charset=utf8mb4` untuk koneksi MySQL.
 
-1. Buka halaman **Login**.
-2. Masukkan username dan password.
-3. Tekan **Masuk**.
+2. **Build Frontend React:**
+   Jalankan di mesin dengan **Node.js 20+**:
+   ```powershell
+   cd frontend
+   npm run build
+   ```
+   Hasil build statis tersimpan di `frontend/dist/`. Jika server VPS masih menggunakan Node.js versi lama (< 20), build `frontend/dist/` dilakukan di komputer lokal lalu diunggah ke `/home/<user>/project/frontend/dist/` melalui SCP/SFTP.
 
-Jika berhasil, informasi dasar user disimpan pada browser dan role `guru` akan menampilkan menu **Student** serta **History** pada navigasi. Jika kredensial salah, backend memberi respons `Username atau password salah!`.
+3. **Jalankan Backend FastAPI di VPS:**
+   FastAPI secara otomatis melayani REST API sekaligus file statis `frontend/dist` pada `/` dan `/graphelp/`:
+   ```bash
+   cd /home/graphelp/project/backend
+   /home/graphelp/project/.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 3000
+   ```
+   *(Atau gunakan skrip manajemen layanan di VPS seperti `/home/graphelp/restart_app.sh` dan `/home/graphelp/status_app.sh`.)*
 
-### Lupa password
+---
 
-1. Dari halaman login, pilih **Lupa Password?**.
-2. Masukkan alamat email akun dan tekan **Kirim OTP**.
-3. Periksa email, masukkan kode OTP pada halaman verifikasi, lalu lanjutkan.
-4. Masukkan dan konfirmasikan password baru, kemudian tekan **Update**.
+## 7. Penggunaan Drawing Tablet pada Kanvas Tulis Langsung
 
-Backend memvalidasi OTP pada saat reset password dikirim. Jika email tidak terdaftar, responsnya adalah `Email tidak ditemukan!`; jika kode tidak cocok, responsnya adalah `Kode OTP salah atau kadaluarsa!`.
-
-### Melakukan analisis tulisan tangan
-
-Masuk ke halaman **Analyze**. Halaman menyediakan tiga tab berikut.
-
-#### Upload Foto
-
-Ini adalah mode yang **sudah terhubung ke backend**.
-
-1. Pilih tab **Upload Foto**.
-2. Klik area upload untuk memilih gambar, atau tarik dan jatuhkan file gambar ke area tersebut.
-3. Gunakan foto tulisan yang jelas. UI menyarankan pencahayaan merata, kertas rata, tulisan 3–5 baris, dan gambar tidak buram/terpotong.
-4. Setelah nama file tampil, tekan **Lanjut ke Hasil Analisis**.
-5. Frontend mengirim file sebagai `FormData` ke `POST /analyze-handwriting`.
-6. Tunggu hasil. Sistem menampilkan nomor tipe prediksi, confidence, dan tiga kandidat teratas apabila respons berhasil diterima.
-
-#### Tulis Manual
-
-Mode ini menyediakan canvas untuk menulis dengan mouse, stylus, atau sentuhan. Anda dapat memilih pena/penghapus, mengubah ukuran goresan, dan menghapus seluruh gambar.
-
-> **Catatan penting:** tombol analisis pada mode **Tulis Manual** saat ini belum terhubung ke backend. Tidak ada handler submit yang mengirim gambar canvas ke API; mode ini belum menghasilkan prediksi dari server.
-
-#### Scan Kamera
-
-1. Pilih tab **Scan Kamera** dan tekan **Buka Kamera**.
-2. Izinkan browser mengakses kamera jika diminta.
-3. Ambil foto, pilih **Ulang** bila perlu, atau **Gunakan** untuk mempertahankan hasil tangkapan.
-
-> **Catatan penting:** meskipun hasil kamera dapat ditampilkan di UI, tombol analisis setelah capture belum memiliki handler yang memanggil API. Backend juga tidak menyediakan endpoint data URL/base64 kamera. Mode ini **belum terhubung ke backend** untuk prediksi.
-
-### Analisis siswa (khusus role guru)
-
-Jika login sebagai `guru`, buka halaman **Student**. Isi kelas dan data setiap siswa, unggah satu gambar tulisan untuk masing-masing siswa, lalu tekan **Proses Analisis**. Halaman ini membentuk `FormData` dengan field berulang dan mengirimkannya ke `/analyze-handwriting`, sehingga backend dapat memproses banyak gambar dalam satu request.
-
-Hasil tidak disimpan sebagai riwayat pada kode backend yang tersedia.
-
-### Melihat riwayat analisis (khusus role guru)
-
-Setelah login sebagai guru, buka menu **History**. Halaman memeriksa role di browser dan mencoba mengambil data dari `/analysis-history?user_id=<id>`, lalu menampilkan daftar kelas, sekolah, waktu, jumlah siswa, dan tombol detail.
-
-> **Catatan penting:** endpoint `/analysis-history` tidak ditemukan di backend yang tersedia. Bila request gagal, `HistoryPage.jsx` mengisi data contoh/dummy. Karena itu, riwayat nyata dan halaman detail perlu dilengkapi di backend sebelum fitur ini dapat dipakai sebagai rekam data sebenarnya.
-
-## 6. Troubleshooting Umum
-
-### Tidak bisa terhubung ke server backend
-
-- Pastikan backend sedang berjalan pada `http://localhost:8000`.
-- Buka `http://localhost:8000/docs` untuk memastikan server merespons.
-- Pastikan frontend memakai port backend yang sama. URL saat ini ditulis langsung sebagai `http://localhost:8000`.
-- CORS sudah diaktifkan di backend dengan `allow_origins=["*"]`. Bila tetap gagal, cek log browser dan terminal untuk error jaringan atau port yang dipakai aplikasi lain.
-
-### OTP email tidak terkirim
-
-- Periksa `SMTP_EMAIL` dan `SMTP_PASSWORD` dalam `backend/.env`.
-- Gunakan Gmail App Password, bukan password akun reguler.
-- Pastikan akun Gmail dan jaringan diizinkan memakai SMTP SSL ke `smtp.gmail.com:465`.
-- Jika variabel belum diisi, kode akan menampilkan error: `Konfigurasi SMTP_EMAIL atau SMTP_PASSWORD di .env belum terisi!`.
-
-### Model gagal dimuat
-
-- Pastikan `backend/ml_models/best_enneagram_model.pth` tersedia.
-- Jalankan perintah Uvicorn dari folder `backend` (`uvicorn app.main:app --reload`) agar path relatif model benar.
-- Pastikan instalasi `torch`, `torchvision`, `pillow`, dan `numpy` berhasil.
-- Periksa log terminal untuk detail checkpoint atau perangkat CPU/CUDA.
-
-### Login atau registrasi gagal
-
-- Periksa pesan respons yang ditampilkan aplikasi. Contoh dari backend: `Email sudah terdaftar!`, `Username atau password salah!`, `Email tidak ditemukan!`, dan `Kode OTP salah atau kadaluarsa!`.
-- Pastikan `DATABASE_URL` valid dan database dapat diakses.
-- Untuk registrasi, gunakan alamat email dengan format valid karena Pydantic memakai `EmailStr`.
-- Untuk reset, pastikan OTP yang digunakan berasal dari proses reset, bukan OTP registrasi.
-
-### Upload analisis gagal
-
-- Pilih berkas gambar pada mode **Upload Foto**; tombol analisis akan nonaktif tanpa file.
-- Pastikan semua field `FormData` yang diwajibkan dikirim oleh frontend. Endpoint membutuhkan metadata sekolah/kelas dan daftar data siswa selain file.
-- Gunakan gambar yang dapat dibuka Pillow. Endpoint tidak memiliki validasi tipe/ukuran file yang eksplisit, sehingga error file dapat muncul dari proses pemrosesan gambar.
-
-### Backend gagal start: ModuleNotFoundError
-
-- Pastikan Anda menjalankan `uvicorn app.main:app --reload` dari **dalam folder `backend/`**, bukan dari root repo.
-- Menjalankan `uvicorn main:app --reload` akan gagal karena kode ada di package `backend/app/`.
-
-### OTP tidak ditemukan di inbox email
-
-- Periksa folder **Spam/Junk** di Gmail; email dari SMTP App biasanya terfilter di sana.
-- Pastikan variabel `SMTP_EMAIL` dan `SMTP_PASSWORD` sudah terisi dengan benar di `backend/.env`.
-- Subjek email yang dikirim oleh sistem adalah `Kode OTP {tujuan} - Graphhelp` (perlu dikonfirmasi apakah sudah diperbarui).
-
-## 7. FAQ Singkat
-
-### Apakah saya bisa memakai aplikasi tanpa akun?
-
-Halaman analisis (`/analyze`) dapat diakses tanpa login melalui URL langsung. Namun, menu **Analyze** di navbar hanya bisa diklik setelah login — sistem akan menampilkan toast error dan mengarahkan ke halaman login jika pengguna belum masuk. Halaman **Student** dan **History** memerlukan login dengan role `guru` (diverifikasi di sisi frontend).
-
-### Apakah semua tab analisis sudah memberi hasil AI?
-
-Belum. Saat ini hanya **Upload Foto** yang memanggil endpoint prediksi. Tab **Tulis Manual** dan **Scan Kamera** baru menyediakan antarmuka input di browser.
-
-### Mengapa riwayat yang saya lihat tampak seperti contoh?
-
-`HistoryPage` memiliki fallback data dummy ketika request riwayat gagal. Endpoint `/analysis-history` dan penyimpanan riwayat belum ditemukan pada backend yang tersedia.
-
-### Database apa yang harus saya pakai?
-
-Gunakan URL SQLAlchemy pada `DATABASE_URL`. PostgreSQL direkomendasikan dan driver-nya (`psycopg2-binary`) sudah tersedia di `requirements.txt`. SQLite dapat digunakan untuk lokal dengan URL `sqlite:///./graphelp.db`.
-
-### Apakah hasil prediksi merupakan penilaian profesional?
-
-Kode menghasilkan probabilitas tipe dari model EfficientNet-B0. Hasil ini adalah keluaran model aplikasi dan tidak tercatat sebagai diagnosis atau penilaian psikologis profesional pada implementasi yang tersedia.
-
-## 8. Testing
-
-Saat ini **belum ada automated test** di repository ini (tidak ada folder `tests/`). Pengujian dilakukan secara manual.
-
-### Cara verifikasi manual
-
-| Skenario | Cara Uji |
-| --- | --- |
-| Backend berjalan | Buka `http://localhost:8000/docs` dan pastikan Swagger UI tampil. |
-| Endpoint analisis | Upload gambar di tab **Upload Foto** halaman Analyze, lalu periksa respons di tab Network browser. |
-| OTP registrasi | Daftar akun baru, periksa inbox email. |
-| Login & role guru | Login dengan akun guru, pastikan menu **Student** dan **History** muncul di navbar. |
-| Reset password | Jalani alur lupa password sampai selesai. |
-
-### Rencana Testing (mendatang)
-
-Beberapa area yang direkomendasikan untuk ditambahkan automated test:
-
-- **Unit test backend:** validasi schema Pydantic, logika OTP, hash/verify password — menggunakan `pytest` dan `httpx` sebagai async client.
-- **Integration test endpoint:** mock database dan SMTP agar test tidak memerlukan koneksi eksternal.
-- **Frontend test:** komponen React kritis seperti `AnalyzePage` dan alur registrasi — menggunakan Vitest atau React Testing Library.
+Komponen `frontend/src/components/HandwritingCanvas.jsx` menggunakan *Pointer Events* (`onPointerDown`, `onPointerMove`, `onPointerUp`) dan CSS `touch-action: none`, sehingga langsung kompatibel dengan:
+- Mouse / touchpad laptop
+- Layar sentuh tablet / ponsel
+- **Drawing tablet USB/pen stylus** (misalnya XP-Pen Deco 640) — disarankan memasang driver resmi tablet dan mematikan opsi *Windows Ink* di pengaturan driver jika browser menampilkan lingkaran *press-and-hold* saat menulis.

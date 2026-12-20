@@ -1,9 +1,44 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useToast } from "./Toast";
+import LanguageSwitcher from "./LanguageSwitcher";
+
+function BackArrowIcon() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+        </svg>
+    );
+}
+
+function resolveBackTarget(pathname) {
+    if (matchPath("/analyze/result", pathname)) {
+        return "/analyze";
+    }
+    const studentDetail = matchPath("/student/:classId/siswa/:studentId", pathname);
+    if (studentDetail?.params?.classId) {
+        return `/student/${studentDetail.params.classId}`;
+    }
+    if (matchPath("/student/:classId", pathname)) {
+        return "/student";
+    }
+    if (matchPath("/my-children/:studentId", pathname)) {
+        return "/my-children";
+    }
+    return null;
+}
+
+function isLinkActive(pathname, href) {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+}
 
 function Navbar({ isMenuOpen, onCloseMenu }) {
+    const { t } = useTranslation();
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const toast = useToast();
     const [user, setUser] = useState(null);
 
@@ -21,6 +56,7 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
 
     const handleLogout = () => {
         localStorage.removeItem("user");
+        localStorage.removeItem("token");
         setUser(null);
         onCloseMenu();
         navigate("/login");
@@ -30,7 +66,7 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
     const handleAnalyzeClick = (e, callback) => {
         e.preventDefault();
         if (!user) {
-            toast.error("Silakan login terlebih dahulu untuk mengakses fitur Analyze.");
+            toast.error(t("nav.loginRequired"));
             navigate("/login");
         } else {
             navigate("/analyze");
@@ -38,40 +74,65 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
         if (callback) callback();
     };
 
-    // Daftar link navigasi (menu "Learn More" sudah dihapus)
     const links = [
-        { href: "/", label: "Home" },
-        { href: "/analyze", label: "Analyze", isProtected: true },
+        { href: "/", labelKey: "nav.home" },
+        { href: "/analyze", labelKey: "nav.analyze", isProtected: true },
         ...(user?.role === "guru"
             ? [
-                { href: "/student", label: "Student" },
-                { href: "/history", label: "History" }
+                { href: "/student", labelKey: "nav.student" }
+              ]
+            : user
+            ? [
+                { href: "/my-children", labelKey: "nav.monitoring" }
               ]
             : []),
     ];
 
+    const backTarget = resolveBackTarget(pathname);
+
     return (
         <>
             <nav className="navbar">
+                {backTarget && (
+                    <button
+                        type="button"
+                        className="navbar-back"
+                        onClick={() => navigate(backTarget)}
+                    >
+                        <BackArrowIcon />
+                        <span>{t("nav.back")}</span>
+                    </button>
+                )}
+
                 <div className="navbar-links">
-                    {links.map((link) => (
-                        link.isProtected ? (
+                    {links.map((link) => {
+                        const active = isLinkActive(pathname, link.href);
+                        return link.isProtected ? (
                             <a
                                 key={link.href}
                                 href={link.href}
+                                className={active ? "active" : ""}
                                 onClick={(e) => handleAnalyzeClick(e)}
                                 style={{ cursor: "pointer" }}
                             >
-                                {link.label}
+                                {t(link.labelKey)}
                             </a>
                         ) : (
-                            <Link key={link.href} to={link.href}>
-                                {link.label}
+                            <Link
+                                key={link.href}
+                                to={link.href}
+                                className={active ? "active" : ""}
+                            >
+                                {t(link.labelKey)}
                             </Link>
-                        )
-                    ))}
+                        );
+                    })}
 
-                    {!user && <Link to="/login">Login</Link>}
+                    {!user && (
+                        <Link to="/login" className={isLinkActive(pathname, "/login") ? "active" : ""}>
+                            {t("nav.login")}
+                        </Link>
+                    )}
                 </div>
             </nav>
 
@@ -87,9 +148,10 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
                         <div className="mobile-avatar">
                             {user.username ? user.username.charAt(0).toUpperCase() : "U"}
                         </div>
-                        <p className="mobile-username">Hi, {user.username}</p>
+                        <p className="mobile-username">{t("profile.greeting", { name: user.username })}</p>
+                        <LanguageSwitcher />
                         <button onClick={handleLogout} className="mobile-logout-btn">
-                            Logout
+                            {t("profile.logout")}
                         </button>
                     </div>
                 )}
@@ -104,7 +166,7 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
                                 onClick={(e) => handleAnalyzeClick(e, onCloseMenu)}
                                 style={{ transitionDelay: `${i * 40}ms`, cursor: "pointer" }}
                             >
-                                {link.label}
+                                {t(link.labelKey)}
                             </a>
                         ) : (
                             <Link
@@ -113,14 +175,14 @@ function Navbar({ isMenuOpen, onCloseMenu }) {
                                 onClick={onCloseMenu}
                                 style={{ transitionDelay: `${i * 40}ms` }}
                             >
-                                {link.label}
+                                {t(link.labelKey)}
                             </Link>
                         )
                     ))}
 
                     {!user && (
                         <Link to="/login" onClick={onCloseMenu}>
-                            Login
+                            {t("nav.login")}
                         </Link>
                     )}
                 </div>

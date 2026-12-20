@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getApiUrl } from "../config/api";
+import { useTranslation } from "react-i18next";
+import { authFetch, extractErrorMessage } from "../config/api";
+import HandwritingCanvas from "../components/HandwritingCanvas";
+import LoadingResult from "../components/LoadingResult";
 
 function CloudUploadIcon() {
     return (
@@ -8,14 +11,6 @@ function CloudUploadIcon() {
             <path d="M16 16l-4-4-4 4" />
             <path d="M12 12v9" />
             <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
-        </svg>
-    );
-}
-
-function MoonIcon() {
-    return (
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
     );
 }
@@ -57,16 +52,6 @@ function CameraTabIcon() {
     );
 }
 
-function EraserIcon() {
-    return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L12 21" />
-            <path d="M22 21H7" />
-            <path d="m5 11 6 6" />
-        </svg>
-    );
-}
-
 function XIcon() {
     return (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -83,18 +68,6 @@ function RotateIcon() {
             <path d="M21 3v5h-5" />
             <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16" />
             <path d="M3 21v-5h5" />
-        </svg>
-    );
-}
-
-function TrashIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18" />
-            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            <path d="M10 11v6" />
-            <path d="M14 11v6" />
         </svg>
     );
 }
@@ -250,216 +223,29 @@ function photoTipIcon(type) {
 }
 
 const PHOTO_TIPS = [
-    { icon: "pencil", color: "photo-tip-pencil", title: "Tulis dengan ukuran & tekanan bervariasi", desc: "Seperti menulis biasa di kertas" },
-    { icon: "ruler", color: "photo-tip-ruler", title: "Buat minimal 3-5 baris kalimat lengkap", desc: "Agar analisis lebih akurat" },
-    { icon: "phone", color: "photo-tip-phone", title: "Gunakan stylus jika ada", desc: "Hasil lebih natural dan presisi" },
-    { icon: "sun", color: "photo-tip-sun", title: "Pilih ukuran pena yang nyaman", desc: "Klik ikon pensil untuk mengatur" },
+    { icon: "pencil", color: "photo-tip-pencil", key: "pencil" },
+    { icon: "ruler", color: "photo-tip-ruler", key: "ruler" },
+    { icon: "phone", color: "photo-tip-phone", key: "phone" },
+    { icon: "sun", color: "photo-tip-sun", key: "sun" },
 ];
 
 const TABS = [
-    { id: "foto", label: "Upload Foto", icon: <UploadTabIcon /> },
-    { id: "manual", label: "Tulis Manual", icon: <PencilTabIcon /> },
-    { id: "kamera", label: "Scan Kamera", icon: <CameraTabIcon /> },
+    { id: "foto", icon: <UploadTabIcon /> },
+    { id: "manual", icon: <PencilTabIcon /> },
+    { id: "kamera", icon: <CameraTabIcon /> },
 ];
 
-const TAB_META = {
-    foto: {
-        title: "Upload Foto Tulisan",
-        hint: "Foto Tulisan dengan Jelas",
-    },
-    manual: {
-        title: "Tulis Manual di Layar",
-        hint: "Tulis kalimat langsung di area di bawah, seperti menulis di kertas",
-    },
-    kamera: {
-        title: "Scan Kamera",
-        hint: "Ambil foto langsung menggunakan kamera perangkat",
-    },
-};
-
 const TIPS = [
-    {
-        icon: "sun",
-        color: "tip-green",
-        title: "Pencahayaan terang & merata",
-        desc: "Hindari bayangan atau cahaya langsung dari atas",
-    },
-    {
-        icon: "paper",
-        color: "tip-coral",
-        title: "Letakkan kertas rata di meja",
-        desc: "Foto dari atas atau tegak lurus, jangan miring",
-    },
-    {
-        icon: "pencil",
-        color: "tip-yellow",
-        title: "Tulis 3-5 baris kalimat lengkap",
-        desc: "Gunakan pulpen hitam/biru, tinta pekat",
-    },
-    {
-        icon: "focus",
-        color: "tip-navy",
-        title: "Pastikan tulisan jelas & tidak terpotong",
-        desc: "Fokus tajam, tidak buram",
-    },
+    { icon: "sun", color: "tip-green", key: "light" },
+    { icon: "paper", color: "tip-coral", key: "paper" },
+    { icon: "pencil", color: "tip-yellow", key: "lines" },
+    { icon: "focus", color: "tip-navy", key: "clear" },
 ];
 
 const STAR_COUNT = 24;
 
-function SignaturePad({ onChangeHasDrawn }) {
-    const containerRef = useRef(null);
-    const canvasRef = useRef(null);
-    const ctxRef = useRef(null);
-    const isDrawingRef = useRef(false);
-    const [hasDrawn, setHasDrawn] = useState(false);
-    const [tool, setTool] = useState("pen");
-    const [lineWidth, setLineWidth] = useState(3);
-
-    useEffect(() => {
-        const container = containerRef.current;
-        const canvas = canvasRef.current;
-        if (!container || !canvas) return;
-
-        const setupCanvas = () => {
-            const dpr = window.devicePixelRatio || 1;
-            const { clientWidth, clientHeight } = container;
-            canvas.width = clientWidth * dpr;
-            canvas.height = clientHeight * dpr;
-            const ctx = canvas.getContext("2d");
-            ctx.scale(dpr, dpr);
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctxRef.current = ctx;
-        };
-
-        setupCanvas();
-        window.addEventListener("resize", setupCanvas);
-        return () => window.removeEventListener("resize", setupCanvas);
-    }, []);
-
-    function getPos(e) {
-        const rect = canvasRef.current.getBoundingClientRect();
-        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    }
-
-    function handlePointerDown(e) {
-        const ctx = ctxRef.current;
-        if (!ctx) return;
-        canvasRef.current.setPointerCapture(e.pointerId);
-        isDrawingRef.current = true;
-
-        ctx.globalCompositeOperation = tool === "eraser" ? "destination-out" : "source-over";
-        ctx.strokeStyle = "#26324a";
-        ctx.lineWidth = tool === "eraser" ? lineWidth * 4 : lineWidth;
-
-        const { x, y } = getPos(e);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-    }
-
-    function handlePointerMove(e) {
-        if (!isDrawingRef.current) return;
-        const ctx = ctxRef.current;
-        const { x, y } = getPos(e);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-        if (tool === "pen" && !hasDrawn) {
-            setHasDrawn(true);
-            onChangeHasDrawn?.(true);
-        }
-    }
-
-    function handlePointerUp() {
-        isDrawingRef.current = false;
-    }
-
-    function handleClear() {
-        const ctx = ctxRef.current;
-        const canvas = canvasRef.current;
-        if (!ctx || !canvas) return;
-        const dpr = window.devicePixelRatio || 1;
-        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-        setHasDrawn(false);
-        onChangeHasDrawn?.(false);
-    }
-
-    return (
-        <>
-            <div
-                className={`signature-pad ${isDrawingRef.current ? "active-drawing" : ""}`}
-                ref={containerRef}
-            >
-                <canvas
-                    ref={canvasRef}
-                    className="signature-canvas"
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    onPointerLeave={handlePointerUp}
-                />
-                {!hasDrawn && (
-                    <div className="signature-placeholder">
-                        Mulai menulis di sini...
-                    </div>
-                )}
-            </div>
-
-            <div className="signature-toolbar-bar">
-
-                <button
-                    type="button"
-                    className={`tool-btn ${tool === "pen" ? "active" : ""}`}
-                    onClick={() => setTool("pen")}
-                    aria-label="Pena"
-                    title="Pena"
-                >
-                    <PencilTabIcon />
-                </button>
-
-                <button
-                    type="button"
-                    className={`tool-btn ${tool === "eraser" ? "active" : ""}`}
-                    onClick={() => setTool("eraser")}
-                    aria-label="Penghapus goresan"
-                    title="Penghapus"
-                >
-                    <EraserIcon />
-                </button>
-
-                <div className="size-slider-wrap">
-                    <span className="size-dot size-dot-sm" />
-                    <input
-                        type="range"
-                        min="1"
-                        max="8"
-                        step="1"
-                        value={lineWidth}
-                        onChange={(e) => setLineWidth(Number(e.target.value))}
-                        className="size-slider"
-                        aria-label="Ukuran goresan"
-                    />
-                    <span className="size-dot size-dot-lg" />
-                </div>
-
-                <span className="color-swatch" aria-hidden="true" />
-
-                <button
-                    type="button"
-                    className="tool-btn tool-btn-danger"
-                    onClick={handleClear}
-                    disabled={!hasDrawn}
-                    aria-label="Hapus semua coretan"
-                    title="Hapus semua"
-                >
-                    <TrashIcon />
-                </button>
-
-            </div>
-        </>
-    );
-}
-
 function CameraView({ onClose, onCapture }) {
+    const { t } = useTranslation();
     const videoRef = useRef(null);
     const streamRef = useRef(null);
     const [captured, setCaptured] = useState(null);
@@ -475,7 +261,7 @@ function CameraView({ onClose, onCapture }) {
                     audio: false,
                 });
                 if (!active) {
-                    stream.getTracks().forEach((t) => t.stop());
+                    stream.getTracks().forEach((track) => track.stop());
                     return;
                 }
                 streamRef.current = stream;
@@ -484,7 +270,7 @@ function CameraView({ onClose, onCapture }) {
                     await videoRef.current.play();
                 }
             } catch (err) {
-                setError("Tidak bisa mengakses kamera. Periksa izin kamera di browser Anda.");
+                setError(t("analyze.camera.error"));
             }
         }
 
@@ -492,8 +278,9 @@ function CameraView({ onClose, onCapture }) {
 
         return () => {
             active = false;
-            streamRef.current?.getTracks().forEach((t) => t.stop());
+            streamRef.current?.getTracks().forEach((track) => track.stop());
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     function handleShutter() {
@@ -514,7 +301,7 @@ function CameraView({ onClose, onCapture }) {
         <div className="camera-card-wrap">
             <div className="camera-card">
 
-                <button type="button" className="camera-close" onClick={onClose} aria-label="Tutup kamera">
+                <button type="button" className="camera-close" onClick={onClose} aria-label={t("analyze.camera.close")}>
                     <XIcon />
                 </button>
 
@@ -530,7 +317,7 @@ function CameraView({ onClose, onCapture }) {
                 )}
 
                 {captured && (
-                    <img src={captured} alt="Hasil scan" className="camera-video" />
+                    <img src={captured} alt={t("analyze.camera.scanAlt")} className="camera-video" />
                 )}
 
                 {!error && (
@@ -540,7 +327,7 @@ function CameraView({ onClose, onCapture }) {
                                 type="button"
                                 className="camera-shutter"
                                 onClick={handleShutter}
-                                aria-label="Ambil foto"
+                                aria-label={t("analyze.camera.shutter")}
                             />
                         ) : (
                             <>
@@ -550,7 +337,7 @@ function CameraView({ onClose, onCapture }) {
                                     onClick={() => setCaptured(null)}
                                 >
                                     <RotateIcon />
-                                    Ulang
+                                    {t("analyze.camera.retake")}
                                 </button>
                                 <button
                                     type="button"
@@ -558,7 +345,7 @@ function CameraView({ onClose, onCapture }) {
                                     onClick={() => onCapture(captured)}
                                 >
                                     <CheckIcon />
-                                    Gunakan
+                                    {t("analyze.camera.use")}
                                 </button>
                             </>
                         )}
@@ -579,17 +366,48 @@ function fileToDataUrl(file) {
     });
 }
 
+function AnalysisContextControls({ usiaBulan, setUsiaBulan, t, idPrefix }) {
+    return (
+        <div className="analyze-context-grid">
+            <div className="analyze-context-field">
+                <label htmlFor={`${idPrefix}-age`}>{t("analyze.ageLabel")}</label>
+                <input
+                    id={`${idPrefix}-age`}
+                    type="number"
+                    min={24}
+                    max={96}
+                    className="analyze-context-input"
+                    value={usiaBulan}
+                    onChange={(e) => setUsiaBulan(e.target.value)}
+                    onBlur={() => {
+                        const n = Number(usiaBulan);
+                        if (!n || Number.isNaN(n)) {
+                            setUsiaBulan("45");
+                        } else {
+                            setUsiaBulan(String(Math.min(96, Math.max(24, Math.round(n)))));
+                        }
+                    }}
+                />
+                <span className="analyze-context-hint">{t("analyze.ageHint")}</span>
+            </div>
+        </div>
+    );
+}
+
 function AnalyzePage() {
+    const { t } = useTranslation();
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState("foto");
     const [fileName, setFileName] = useState("");
     const [fileObj, setFileObj] = useState(null);
+    const [usiaBulan, setUsiaBulan] = useState("45");
     const [isLoading, setIsLoading] = useState(false);
     const [hasDrawn, setHasDrawn] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [cameraOpen, setCameraOpen] = useState(false);
     const [capturedPhoto, setCapturedPhoto] = useState(null);
     const fileInputRef = useRef(null);
+    const canvasRef = useRef(null);
 
     function handleFileSelect(file) {
         if (file) {
@@ -613,46 +431,89 @@ function AnalyzePage() {
         );
     }
 
-    async function handleAnalyze() {
-        if (!fileObj) return;
+    async function analyzeFile(file) {
+        if (!file) return;
         setIsLoading(true);
 
+        const validAge = Math.min(96, Math.max(24, Number(usiaBulan) || 45));
         const formData = new FormData();
         formData.append("school_name", "-");
         formData.append("grade_class", "-");
         formData.append("absence_numbers", "1");
         formData.append("student_names", "Anda");
-        formData.append("ages", "0");
+        formData.append("ages", String(validAge));
         formData.append("genders", "L");
-        formData.append("handwriting_images", fileObj);
+        formData.append("handwriting_images", file);
 
         try {
-            const response = await fetch(getApiUrl("/analyze-handwriting"), {
+            const response = await authFetch("/analyze-handwriting", {
                 method: "POST",
                 body: formData,
             });
-            const data = await response.json();
+            const data = await response.json().catch(() => ({}));
             if (response.ok) {
                 const result = data.details?.[0];
                 if (!result) {
-                    alert("Hasil analisis kosong.");
+                    alert(t("analyze.errEmpty"));
                 } else {
-                    const image = await fileToDataUrl(fileObj);
+                    const image = await fileToDataUrl(file);
                     navigate("/analyze/result", { state: { result, image } });
                 }
             } else {
-                alert(data.detail || "Gagal memproses analisis.");
+                alert(extractErrorMessage(data, t("analyze.errFailed")));
             }
         } catch (error) {
             console.error("Error:", error);
-            alert("Tidak bisa terhubung ke server.");
+            alert(t("analyze.errServer"));
         } finally {
             setIsLoading(false);
         }
     }
 
+    // Tab Upload Foto
+    function handleAnalyze() {
+        return analyzeFile(fileObj);
+    }
+
+    // Tab Tulis Manual: kanvas diekspor jadi PNG berlatar putih
+    async function handleAnalyzeManual() {
+        if (!hasDrawn) return;
+        try {
+            const file = await canvasRef.current?.exportAsFile("tulis-manual.png");
+            if (!file) {
+                alert(t("analyze.errEmpty"));
+                return;
+            }
+            await analyzeFile(file);
+        } catch (error) {
+            console.error("Canvas export error:", error);
+            alert(t("analyze.errFailed"));
+        }
+    }
+
+    // Tab Scan Kamera: data URL hasil jepretan diubah jadi File
+    async function handleAnalyzeCamera() {
+        if (!capturedPhoto) return;
+        try {
+            const blob = await (await fetch(capturedPhoto)).blob();
+            const file = new File([blob], "scan-kamera.png", { type: blob.type || "image/png" });
+            await analyzeFile(file);
+        } catch (error) {
+            console.error("Camera photo error:", error);
+            alert(t("analyze.errFailed"));
+        }
+    }
+
     return (
         <main className="analyze-page">
+             <LoadingResult
+                 visible={isLoading}
+                 messages={[
+                    t("analyze.loading.step1", "Reading the handwriting…"),
+                    t("analyze.loading.step2", "Checking stroke and spacing…"),
+                    t("analyze.loading.step3", "Putting the results together…"),
+                ]}
+            />
             {/* Hero */}
             <section className="analyze-hero">
                 {/* starfield */}
@@ -684,12 +545,8 @@ function AnalyzePage() {
                 {/* orbit rings */}
                 <span className="hero-ring-a"></span>
                 <span className="hero-ring-b"></span>
-                <h1>
-                    Mulai Analisis Tulisan Tangan dengan bantuan AI
-                </h1>
-                <p>
-                    Ungkap karakteristik kepribadian Anda melalui tulisan tangan, teknologi AI yang canggih untuk insight mendalam.
-                </p>
+                <h1>{t("analyze.heroTitle")}</h1>
+                <p>{t("analyze.heroDesc")}</p>
                 <div className="hero-flow">
                     <span className="hero-flow-icon">
                         <CloudUploadIcon />
@@ -710,14 +567,14 @@ function AnalyzePage() {
                 {/* Input card */}
                 <section className="analyze-card analyze-card-main">
                     <span className="analyze-card-badge">
-                        Input Tulisan Tangan
+                        {t("analyze.inputBadge")}
                     </span>
                     <section className="analyzed-doom">
 
                         {/* Judul + hint (ikut tab aktif), di ATAS tab bar */}
                         <div className="analyze-panel" key={activeTab}>
-                            <h2>{TAB_META[activeTab].title}</h2>
-                            <p className="analyze-panel-hint">{TAB_META[activeTab].hint}</p>
+                            <h2>{t(`analyze.tabMeta.${activeTab}.title`)}</h2>
+                            <p className="analyze-panel-hint">{t(`analyze.tabMeta.${activeTab}.hint`)}</p>
                         </div>
 
                         {/* Tab bar horizontal */}
@@ -730,7 +587,7 @@ function AnalyzePage() {
                                     onClick={() => setActiveTab(tab.id)}
                                 >
                                     {tab.icon}
-                                    {tab.label}
+                                    {t(`analyze.tabs.${tab.id}`)}
                                 </button>
                             ))}
                         </div>
@@ -755,7 +612,7 @@ function AnalyzePage() {
                                         {fileName ? (
                                             <span className="dropzone-filename">{fileName}</span>
                                         ) : (
-                                            "Tarik foto atau klik untuk pilih"
+                                            t("analyze.dropHint")
                                         )}
                                     </p>
                                     <input
@@ -766,13 +623,19 @@ function AnalyzePage() {
                                         onChange={(e) => handleFileSelect(e.target.files?.[0])}
                                     />
                                 </div>
+                                <AnalysisContextControls
+                                    usiaBulan={usiaBulan}
+                                    setUsiaBulan={setUsiaBulan}
+                                    t={t}
+                                    idPrefix="foto"
+                                />
                                 <button
                                     type="button"
                                     className="analyze-submit"
                                     disabled={!fileName || isLoading}
                                     onClick={handleAnalyze}
                                 >
-                                    {isLoading ? "Menganalisis..." : "Lanjut ke Hasil Analisis"}
+                                    {isLoading ? t("analyze.analyzing") : t("analyze.continue")}
                                 </button>
                             </div>
                         )}
@@ -780,9 +643,20 @@ function AnalyzePage() {
                         {/* ---------- Tab: Tulis Manual ---------- */}
                         {activeTab === "manual" && (
                             <div className="analyze-panel">
-                                <SignaturePad onChangeHasDrawn={setHasDrawn} />
-                                <button type="button" className="analyze-submit" disabled={!hasDrawn}>
-                                    Lanjut ke Hasil Analisis
+                                <HandwritingCanvas ref={canvasRef} onChangeHasDrawn={setHasDrawn} />
+                                <AnalysisContextControls
+                                    usiaBulan={usiaBulan}
+                                    setUsiaBulan={setUsiaBulan}
+                                    t={t}
+                                    idPrefix="manual"
+                                />
+                                <button
+                                    type="button"
+                                    className="analyze-submit"
+                                    disabled={!hasDrawn || isLoading}
+                                    onClick={handleAnalyzeManual}
+                                >
+                                    {isLoading ? t("analyze.analyzing") : t("analyze.continue")}
                                 </button>
                             </div>
                         )}
@@ -797,7 +671,7 @@ function AnalyzePage() {
                                                 <CameraIcon />
                                             </span>
                                             <p className="dropzone-text">
-                                                Aktifkan kamera untuk mulai scan
+                                                {t("analyze.camera.enable")}
                                             </p>
                                         </div>
                                         <button
@@ -805,7 +679,7 @@ function AnalyzePage() {
                                             className="analyze-submit"
                                             onClick={() => setCameraOpen(true)}
                                         >
-                                            Buka Kamera
+                                            {t("analyze.camera.open")}
                                         </button>
                                     </>
                                 )}
@@ -822,19 +696,30 @@ function AnalyzePage() {
                                     <>
                                         <div className="camera-card-wrap">
                                             <div className="camera-card camera-card-static">
-                                                <img src={capturedPhoto} alt="Hasil scan" className="camera-video" />
+                                                <img src={capturedPhoto} alt={t("analyze.camera.scanAlt")} className="camera-video" />
                                                 <button
                                                     type="button"
                                                     className="camera-close"
                                                     onClick={() => setCapturedPhoto(null)}
-                                                    aria-label="Hapus foto"
+                                                    aria-label={t("analyze.camera.removePhoto")}
                                                 >
                                                     <XIcon />
                                                 </button>
                                             </div>
                                         </div>
-                                        <button type="button" className="analyze-submit" disabled={!capturedPhoto}>
-                                            Lanjut ke Hasil Analisis
+                                        <AnalysisContextControls
+                                            usiaBulan={usiaBulan}
+                                            setUsiaBulan={setUsiaBulan}
+                                            t={t}
+                                            idPrefix="kamera"
+                                        />
+                                        <button
+                                            type="button"
+                                            className="analyze-submit"
+                                            disabled={!capturedPhoto || isLoading}
+                                            onClick={handleAnalyzeCamera}
+                                        >
+                                            {isLoading ? t("analyze.analyzing") : t("analyze.continue")}
                                         </button>
                                     </>
                                 )}
@@ -849,17 +734,17 @@ function AnalyzePage() {
                     {/* Tips hasil akurat */}
                     <aside className="analyze-card">
                         <span className="analyze-card-badge">
-                            Tips untuk hasil yang akurat
+                            {t("analyze.tipsBadge")}
                         </span>
                         <div className="tip-grid">
                             {TIPS.map((tip) => (
-                                <div key={tip.title} className={`tip-box ${tip.color}`}>
+                                <div key={tip.key} className={`tip-box ${tip.color}`}>
                                     <span className="tip-icon">
                                         {tipIcon(tip.icon)}
                                     </span>
                                     <div>
-                                        <h3>{tip.title}</h3>
-                                        <p>{tip.desc}</p>
+                                        <h3>{t(`analyze.tips.${tip.key}.title`)}</h3>
+                                        <p>{t(`analyze.tips.${tip.key}.desc`)}</p>
                                     </div>
                                 </div>
                             ))}
@@ -869,17 +754,17 @@ function AnalyzePage() {
                     {/* Tips foto tulisan tangan */}
                     <aside className="analyze-card">
                         <span className="analyze-card-badge">
-                            Tips Tulisan Tangan untuk Analisis Akurat
+                            {t("analyze.photoTipsBadge")}
                         </span>
                         <div className="photo-tip-grid">
                             {PHOTO_TIPS.map((tip) => (
-                                <div key={tip.title} className={`photo-tip ${tip.color}`}>
+                                <div key={tip.key} className={`photo-tip ${tip.color}`}>
                                     <span className="photo-tip-icon">
                                         {photoTipIcon(tip.icon)}
                                     </span>
                                     <div>
-                                        <h3>{tip.title}</h3>
-                                        <p>{tip.desc}</p>
+                                        <h3>{t(`analyze.photoTips.${tip.key}.title`)}</h3>
+                                        <p>{t(`analyze.photoTips.${tip.key}.desc`)}</p>
                                     </div>
                                 </div>
                             ))}
