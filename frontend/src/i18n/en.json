@@ -18,9 +18,9 @@
   "home": {
     "start": "Start Analysis",
     "aboutTitle": "About Graphelp?",
-    "aboutP1": "GraphHelp is an AI-based application designed to analyze handwriting from images uploaded by users. The system uses Artificial Intelligence to deliver analysis results automatically and in an easy-to-understand way.",
-    "aboutP2": "We believe everyone deserves to understand themselves better with the help of technology.",
-    "quote": "GraphHelp is an Artificial Intelligence-based platform that helps analyze handwriting quickly, easily, and efficiently through handwriting pattern recognition technology",
+    "aboutP1": "Graphelp is an AI-powered web application designed to monitor and assess early childhood (PAUD) fine motor skill development through writing and drawing worksheets. The system delivers structured, easy-to-understand screening insights for teachers and parents.",
+    "aboutP2": "We believe every child deserves timely and supportive developmental guidance with the help of technology.",
+    "quote": "Graphelp is an Artificial Intelligence-based platform that helps teachers and parents monitor early childhood fine motor development periodically, clearly, and effectively.",
     "stats": {
       "accuracy": "Accuracy",
       "online": "Online",
