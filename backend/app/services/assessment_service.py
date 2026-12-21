@@ -179,6 +179,21 @@ def validate_uploaded_image(image: UploadFile, file_bytes: bytes, label_context:
     return ext
 
 
+def delete_handwriting_file(image_path: Optional[str]) -> None:
+    if not image_path:
+        return
+    filename = os.path.basename(image_path.strip())
+    if not filename:
+        return
+    base_dir = os.path.realpath(HANDWRITING_DIR)
+    target = os.path.realpath(os.path.join(base_dir, filename))
+    try:
+        if os.path.commonpath([base_dir, target]) == base_dir and os.path.isfile(target):
+            os.remove(target)
+    except (OSError, ValueError):
+        pass
+
+
 def calculate_age_months(birth_date: date, ref_date: Optional[date] = None) -> float:
     if ref_date is None:
         ref_date = date.today()

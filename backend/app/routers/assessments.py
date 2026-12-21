@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from .. import auth, models, schemas
 from ..dependencies import DBDep, OwnedStudentDep
 from ..predict_motorik import predict_motorik_siswa
+from ..services import assessment_service
 from ..services.assessment_service import (
-    HANDWRITING_DIR,
     calculate_age_months,
     compute_delta_status,
     format_assessment_history_item,
@@ -117,7 +117,7 @@ def create_student_assessment(
         ) from exc
 
     filename = f"{uuid.uuid4().hex}{ext}"
-    filepath = os.path.join(HANDWRITING_DIR, filename)
+    filepath = os.path.join(assessment_service.HANDWRITING_DIR, filename)
     with open(filepath, "wb") as f:
         f.write(file_bytes)
 

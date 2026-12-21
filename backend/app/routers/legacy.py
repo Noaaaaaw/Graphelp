@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 from .. import models
 from ..dependencies import DBDep, GuruDep
 from ..predict_motorik import predict_motorik_siswa
-from ..services.assessment_service import HANDWRITING_DIR
+from ..services import assessment_service
 
 router = APIRouter(tags=["legacy"])
 
@@ -28,6 +28,12 @@ def analyze_handwriting(
     task_type: Annotated[Optional[str], Form()] = None,
     user_id: Annotated[Optional[int], Form()] = None,
 ):
+    if len(handwriting_images) != 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Hanya diperbolehkan mengunggah tepat 1 foto lembar kerja per permintaan analisis.",
+        )
+
     session_record = None
     if user_id:
         session_record = models.AnalysisSession(
@@ -43,11 +49,12 @@ def analyze_handwriting(
 
     details = []
     for i, image in enumerate(handwriting_images):
-        ext = os.path.splitext(image.filename or "")[1] or ".png"
-        filename = f"{uuid.uuid4().hex}{ext}"
-        filepath = os.path.join(HANDWRITING_DIR, filename)
-
+        st_name_ctx = student_names[i] if i < len(student_names) else f"Siswa {i + 1}"
         content = image.file.read()
+        ext = assessment_service.validate_uploaded_image(image, content, f"siswa '{st_name_ctx}'")
+        filename = f"{uuid.uuid4().hex}{ext}"
+        filepath = os.path.join(assessment_service.HANDWRITING_DIR, filename)
+
         with open(filepath, "wb") as f:
             f.write(content)
 

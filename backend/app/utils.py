@@ -63,7 +63,7 @@ def send_otp_email(to_email: str, otp_code: str, purpose: str = "Registrasi"):
         raise Exception("Konfigurasi SMTP_EMAIL atau SMTP_PASSWORD di .env belum terisi!")
 
     msg = EmailMessage()
-    msg["Subject"] = f"Kode OTP {purpose} - Graphhelp"
+    msg["Subject"] = f"Kode OTP {purpose} - Graphelp"
     msg["From"] = sender_email
     msg["To"] = to_email
     msg.set_content(

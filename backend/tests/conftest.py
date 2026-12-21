@@ -1,9 +1,11 @@
+import io
 import os
 import sys
 import tempfile
 from unittest.mock import patch
 
 import pytest
+from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -15,7 +17,14 @@ if BACKEND_DIR not in sys.path:
 os.environ.setdefault("JWT_SECRET_KEY", "pytest_isolated_test_secret_key_2026")
 
 from app.database import Base
-from app import auth, main, models
+from app import auth, models, utils
+from app.services import assessment_service
+
+
+def make_valid_png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 16), "white").save(buf, format="PNG")
+    return buf.getvalue()
 
 
 class DummyUpload:
@@ -25,19 +34,10 @@ class DummyUpload:
         self.filename = filename
         self.content_type = content_type
         self._data = data
+        self.file = io.BytesIO(data)
 
     async def read(self) -> bytes:
         return self._data
-
-
-def run_async(coro):
-    """Menjalankan coroutine endpoint async secara sinkron untuk unit test cepat."""
-    try:
-        coro.send(None)
-    except StopIteration as stop:
-        return stop.value
-    finally:
-        coro.close()
 
 
 @pytest.fixture()
@@ -55,12 +55,13 @@ def db():
 @pytest.fixture()
 def temp_handwriting_dir():
     with tempfile.TemporaryDirectory() as tmpdir:
-        with patch.object(main, "HANDWRITING_DIR", tmpdir):
+        with patch.object(assessment_service, "HANDWRITING_DIR", tmpdir):
             yield tmpdir
 
 
 @pytest.fixture()
 def captured_otp():
+    utils.otp_storage.clear()
     box = {"email": None, "code": None, "purpose": None}
 
     def _fake_send(to_email: str, otp_code: str, purpose: str = "Registrasi"):
@@ -70,6 +71,7 @@ def captured_otp():
 
     with patch.object(auth, "send_otp_email", side_effect=_fake_send):
         yield box
+    utils.otp_storage.clear()
 
 
 @pytest.fixture()

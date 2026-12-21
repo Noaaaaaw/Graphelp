@@ -4,16 +4,18 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app import auth, models, schemas
+from app import auth, models, schemas, utils
 
 
-def test_otp_is_hashed_and_registration_succeeds(db, captured_otp):
+def test_otp_is_stored_and_registration_succeeds(db, captured_otp):
     auth.send_otp_register(schemas.OTPRequest(email="calon_guru@sekolah.id"), db)
-    token_row = db.query(models.OTPToken).first()
+    stored = utils.otp_storage.get("calon_guru@sekolah.id")
 
-    assert token_row is not None
+    assert stored is not None
     assert len(captured_otp["code"]) == 6
-    assert token_row.hashed_otp != captured_otp["code"]
+    assert stored["type"] == "register"
+    assert stored["attempts"] == 0
+    assert stored["expires_at"] > datetime.now(timezone.utc)
 
     res = auth.register_with_otp(
         schemas.UserRegister(
@@ -27,16 +29,14 @@ def test_otp_is_hashed_and_registration_succeeds(db, captured_otp):
         db=db,
     )
     assert res["message"] == "Registrasi berhasil!"
-    assert db.query(models.OTPToken).count() == 0
+    assert "calon_guru@sekolah.id" not in utils.otp_storage
     created = db.query(models.User).filter(models.User.username == "calon_guru").first()
     assert created is not None and created.password != "password_kuat_123"
 
 
 def test_expired_otp_is_rejected_and_cleaned(db, guru_user, captured_otp):
     auth.send_otp_forgot(schemas.OTPRequest(email=guru_user.email), db)
-    token_row = db.query(models.OTPToken).first()
-    token_row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=10)
-    db.commit()
+    utils.otp_storage[guru_user.email]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=10)
 
     with pytest.raises(HTTPException) as exc_info:
         auth.reset_password(
@@ -50,7 +50,7 @@ def test_expired_otp_is_rejected_and_cleaned(db, guru_user, captured_otp):
 
     assert exc_info.value.status_code == 400
     assert "kadaluarsa" in exc_info.value.detail.lower()
-    assert db.query(models.OTPToken).count() == 0
+    assert guru_user.email not in utils.otp_storage
 
 
 def test_otp_brute_force_5_attempts_burns_token(db, guru_user, captured_otp):
@@ -68,9 +68,9 @@ def test_otp_brute_force_5_attempts_burns_token(db, guru_user, captured_otp):
             )
         assert exc_info.value.status_code == 400
 
-    assert db.query(models.OTPToken).count() == 0
+    assert guru_user.email not in utils.otp_storage
 
-    # Meskipun percobaan ke-6 memakai kode yang tadinya benar, token sudah hangus
+    # Meskipun percobaan ke-6 memakai kode yang tadinya benar, OTP sudah hangus
     with pytest.raises(HTTPException) as exc_after:
         auth.reset_password(
             schemas.ResetPasswordRequest(

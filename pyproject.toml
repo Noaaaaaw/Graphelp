@@ -1,10 +1,11 @@
 [project]
-name = "graphhelp"
+name = "graphelp"
 version = "0.1.0"
-description = "Add your description here"
+description = "Aplikasi web berbasis AI untuk pemantauan perkembangan motorik halus anak PAUD"
 readme = "README.md"
+license = { file = "LICENSE" }
 authors = [
-    { name = "Anooaa", email = "leegaeun250@gmail.com" }
+    { name = "Tim Capstone Graphelp" }
 ]
 requires-python = ">=3.13"
 dependencies = [
@@ -20,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-graphhelp = "graphhelp:main"
+graphelp = "graphelp:main"
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]
